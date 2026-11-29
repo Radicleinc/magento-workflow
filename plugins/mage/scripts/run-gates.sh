@@ -60,6 +60,9 @@ done >"$WORK/added.tsv"
 ADDED="$(jq -R -s -c 'split("\n") | map(select(length > 0) | split("\t") | {f: .[0], n: (.[1] | tonumber), t: (.[2:] | join("\t"))})
   | reduce .[] as $x ({}; .[$x.f] += [[$x.n, $x.t]])' "$WORK/added.tsv")"
 FILES_JSON="$(printf '%s\n' ${FILES[@]+"${FILES[@]}"} | jq -R . | jq -s -c 'map(select(length > 0))')"
+# Large data goes to jq as files (--slurpfile), never as arguments: a big change exceeds the argument limit
+# (128 KB per argument on Linux, 1 MB in total on macOS), and a failed jq must not look like "nothing found".
+printf '%s' "$ADDED" >"$WORK/added.json"; printf '%s' "$FILES_JSON" >"$WORK/files.json"
 DELETED_JSON="$(mage_deleted_files "$PROJ" "$BASE" "$ADN" "$(mage_spec_dir_name "$EFF")" | jq -R . | jq -s -c 'map(select(length > 0))')"
 TODAY="$(date +%Y-%m-%d)"
 # which gates this change makes required/recommended (company + project triggers), and the full required set
@@ -156,7 +159,9 @@ gate_xml() {
 
 gate_secret_scan() {
   local out n
-  out="$(mage_jq -n -r --argjson a "$ADDED" --argjson f "$FILES_JSON" --argjson eff "$EFF" 'include "mage"; scan_secrets($a; $f; $eff)[]')"
+  if ! out="$(mage_jq -n -r --slurpfile a "$WORK/added.json" --slurpfile f "$WORK/files.json" --argjson eff "$EFF" 'include "mage"; scan_secrets($a[0]; $f[0]; $eff)[]')"; then
+    record secret_scan ERROR "secret scan could not run (jq failed); nothing was checked" "$(is_required secret_scan)" ""; return
+  fi
   n="$(printf '%s' "$out" | grep -c . || true)"
   if [ "$n" -gt 0 ]; then record secret_scan FAIL "$n potential secret(s)" "$(is_required secret_scan)" "$out"
   else record secret_scan PASS "scanned $(jq 'length' <<<"$ADDED") file(s)" "$(is_required secret_scan)" ""; fi
@@ -164,7 +169,9 @@ gate_secret_scan() {
 
 gate_forbidden() {
   local r ne nw log
-  r="$(mage_jq -n -c --argjson a "$ADDED" --argjson eff "$EFF" 'include "mage"; scan_forbidden($a; $eff)')"
+  if ! r="$(mage_jq -n -c --slurpfile a "$WORK/added.json" --argjson eff "$EFF" 'include "mage"; scan_forbidden($a[0]; $eff)')"; then
+    record forbidden_patterns ERROR "forbidden-pattern scan could not run (jq failed); nothing was checked" "$(is_required forbidden_patterns)" ""; return
+  fi
   ne="$(jq '.errors | length' <<<"$r")"; nw="$(jq '.warnings | length' <<<"$r")"
   log="$(jq -r '(.errors[] | "ERROR " + .), (.warnings[] | "WARN  " + .)' <<<"$r")"
   if [ "$ne" -gt 0 ]; then record forbidden_patterns FAIL "$ne error(s), $nw warning(s)" "$(is_required forbidden_patterns)" "$log"
@@ -175,7 +182,7 @@ gate_forbidden() {
 # phpcs / phpstan: run on changed files with a JSON report and block only on violations in added lines
 # (pre-existing violations in those files are reported as debt). Falls back to the exit code if no JSON comes back.
 gate_static() { # gate key filter json_flag
-  local gate="$1" key="$2" cmd targets="" f full js split nn ne nexist
+  local gate="$1" key="$2" cmd targets="" f full split nn ne nexist
   cmd="$(jq -r --arg k "$key" '.testing.commands[$k] // empty' <<<"$EFF")"
   if [ "$(mage_get "$EFF" quality_gates.new_violations_only)" = "false" ] || [ -z "$cmd" ]; then cmd_gate "$gate" "$key" "$3" 1 900; return; fi
   for f in ${FILES[@]+"${FILES[@]}"}; do
@@ -188,8 +195,9 @@ gate_static() { # gate key filter json_flag
   full="$(wrap "$cmd")"; run_sh 900 "$full"
   if [ "$RC" = timeout ]; then record "$gate" ERROR "timeout after 900s" "$(is_required "$gate")" "\$ $full
 $OUT"; return; fi
-  js="$(printf '%s' "$OUT" | sed -n '/^{/,$p')"
-  if ! split="$(mage_jq -n -c --argjson r "$js" --argjson a "$ADDED" --argjson f "$FILES_JSON" 'include "mage"; split_violations($r; $a; $f)' 2>/dev/null)"; then
+  printf '%s' "$OUT" | sed -n '/^{/,$p' >"$WORK/report.json"
+  if ! split="$(mage_jq -n -c --slurpfile r "$WORK/report.json" --slurpfile a "$WORK/added.json" --slurpfile f "$WORK/files.json" \
+                 'include "mage"; if ($r | length) == 0 then error("no JSON report") else split_violations($r[0]; $a[0]; $f[0]) end' 2>/dev/null)"; then
     if [ "$RC" -eq 0 ]; then record "$gate" PASS "exit 0 in ${SECS}s (no JSON report; whole files checked)" "$(is_required "$gate")" "\$ $full
 $OUT"
     else record "$gate" FAIL "exit $RC in ${SECS}s (no JSON report, so new and existing violations could not be separated)" "$(is_required "$gate")" "\$ $full

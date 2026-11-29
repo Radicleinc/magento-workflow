@@ -33,7 +33,7 @@
 | **Strict mode** | `run-tests.sh --strict` fails on any skip; this run had 0 skips | Pass |
 | End-to-end demo | `examples/demo/run_demo.sh` runs onboarding (with waivers and a debt baseline), all 6 phases, the fix loop and the QA handoff (`TRANSCRIPT.md`). It now aborts if any preflight is BLOCKED or any phase transition is refused | Exits 0 |
 
-`bash tests/run-tests.sh` results (1.7.0, macOS): 733 assertions, 0 failures, 0 skipped (`--strict`, shellcheck 0.11 clean).
+`bash tests/run-tests.sh` results (1.7.2, macOS): 747 assertions, 0 failures, 0 skipped (`--strict`, shellcheck 0.11 clean).
 
 ## Not validated here — needs real-world testing
 1. **Live Claude Code sessions with the plugin.** `tests/live-guard-check.sh` was written for this and runs in CI on pushes (it needs `ANTHROPIC_API_KEY`); a nested `claude -p` could not authenticate in this sandbox, so it exited 3 ("cannot run") here. Run it with `--with-managed` and `--with-sandbox` during the pilot. Also still unconfirmed:

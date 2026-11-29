@@ -3,6 +3,22 @@
 All notable changes to the `mage` plugin. Versioning: SemVer. Channel (marketplace) `radicle-engineering` tracks `release/1.x`.
 Each entry lists **Action required by projects** (empty for most minor releases).
 
+## 1.7.2 — 2026-11-29
+Bug fix from the first real onboarding: large inputs were passed to jq as command-line arguments, which fail above the OS limit
+(128 KB per argument on Linux, 1 MB in total on macOS).
+
+- `discover-project.sh` crashed on a 1.5 MB `composer.lock` (onboarding and `--apply`). The lock file now goes to jq on stdin.
+- **`run-gates.sh`: `secret_scan` and `forbidden_patterns` reported PASS on a large change** because the failed jq call looked like
+  "nothing found". Added lines, the file list and tool reports now go to jq as files (`--slurpfile`), and a scan whose jq fails
+  reports ERROR, never PASS.
+- `run-gates.sh`: a large phpcs/phpstan JSON report (legacy files) could not be split into new violations vs debt, so a new
+  violation could pass. Fixed the same way.
+- `baseline.sh` and `pr-preflight.sh`: per-file summaries and the spec text are read from files.
+- Tests: `large_inputs` (1.5 MB lock file, 1.2 MB change with a secret, 1.5 MB phpcs report, failing scan). Against 1.7.1 these
+  fail, including a secret in the change passing the scan.
+
+**Action required by projects:** none. If gates ran on a large change with 1.7.1, re-run `/mage:test` for that ticket.
+
 ## 1.7.1 — 2026-11-29
 - **Marketplace renamed** from `company-engineering-v1` to `radicle-engineering` (the 1.x channel; a breaking 2.x would ship as
   `radicle-engineering-v2`). Owner: Magento Leadership, magento@radicleinc.com. Install with `/plugin install mage@radicle-engineering`.

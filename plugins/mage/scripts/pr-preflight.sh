@@ -46,7 +46,7 @@ ACPROB="$( [ -f "$SPEC" ] && mage_ac_coverage_problem "$PROJ" "$TDIR" "$SPEC")"
 BRANCH="$(git -C "$PROJ" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")"
 
 RESULT="$(mage_jq -n -c --arg t "$TICKET" --argjson eff "$EFF" --argjson files "$FILES_JSON" --arg fp "$FP" \
-  --argjson g "$GATES" --argjson rev "$REVIEW" --argjson sec "$SECREV" --argjson drev "$DIFFREV" --argjson meta "$META" --arg spec_text "$( [ -f "$SPEC" ] && cat "$SPEC")" --argjson lock "$LOCK" \
+  --argjson g "$GATES" --argjson rev "$REVIEW" --argjson sec "$SECREV" --argjson drev "$DIFFREV" --argjson meta "$META" --rawfile spec_text "$( [ -f "$SPEC" ] && echo "$SPEC" || echo /dev/null)" --argjson lock "$LOCK" \
   --arg acprob "$ACPROB" --arg plan_txt "$PLAN_TXT" --arg br "$BRANCH" 'include "mage";
   ($eff.review.block_on_severity // ["critical","high"] | map(ascii_downcase)) as $block
   | ($eff.review.security_review // "always") as $secmode

@@ -1094,6 +1094,55 @@ t_managed_floor() {
   has "governance: Windows skips it" "$(cat "$REPO/docs/governance.md")" "native Windows: do not deploy"
 }
 
+# ============================================================================ large inputs (argument-size limit)
+# Real projects: a composer.lock of several MB, big changes, phpcs reports for legacy files. Each input here is > 1 MB, which breaks
+# a jq --arg/--argjson on Linux (128 KB per argument) and macOS (1 MB in total). Data must reach jq via files or stdin.
+t_large_inputs() {
+  command -v php >/dev/null 2>&1 || { skip "php not installed"; return; }
+  local f rep cfg big=app/code/Acme/Loyalty/Model/Big.php legacy=app/code/Acme/Loyalty/Model/Legacy.php
+  # 1. discovery with a 1.5 MB composer.lock
+  new_project
+  jq -n '{packages: ([{name: "magento/product-community-edition", version: "2.4.7-p3", type: "metapackage"}]
+           + [range(3000) | {name: "vendor\(.)/module-x", version: "1.0.\(.)", type: "magento2-module", description: ("d" * 480)}])}' >"$P/composer.lock"
+  [ "$(wc -c <"$P/composer.lock")" -gt 1400000 ] && ok || bad "fixture lock file too small"
+  f="$(sc discover-project.sh)"
+  eq "big lock: edition" "$(jq -r .composer.edition <<<"$f")" magento-open-source
+  eq "big lock: version" "$(jq -r .composer.magento_version <<<"$f")" 2.4.7-p3
+  eq "big lock: third-party modules" "$(jq -r .composer.third_party_count <<<"$f")" 3000
+  sc discover-project.sh --apply --yes >/dev/null; eq "big lock: --apply works" "$(jq -r .platform.edition "$P/.claude/magento-workflow.json")" magento-open-source
+  # 2. a 1.2 MB change: secret and forbidden-pattern scans still find what is in it (a failed jq used to read as PASS)
+  gates_project
+  { printf '<?php\n'; awk 'BEGIN { for (i = 0; i < 20000; i++) printf "// filler line %06d abcdefghijklmnopqrstuvwxyzabcdefghijklmnop\n", i }'
+    printf "\$k = 'AKIAABCDEFGHIJKLMNOP';\nvar_dump(\$k);\n"; } >"$P/$big"
+  rep="$(sc run-gates.sh --base main --json --only secret_scan,forbidden_patterns)"
+  eq "big change: secret found" "$(gstatus "$rep" secret_scan)" FAIL
+  eq "big change: forbidden found" "$(gstatus "$rep" forbidden_patterns)" FAIL
+  # a scan whose jq fails is ERROR, never PASS
+  mkdir -p "$TMPROOT/scanfail"
+  printf '#!/bin/sh\ncase "$*" in *scan_secrets*|*scan_forbidden*) echo "jq: error: boom" >&2; exit 5 ;; esac\nexec %s "$@"\n' "$(command -v jq)" >"$TMPROOT/scanfail/jq"
+  chmod +x "$TMPROOT/scanfail/jq"
+  rep="$(PATH="$TMPROOT/scanfail:$PATH" sc run-gates.sh --base main --json --only secret_scan,forbidden_patterns)"
+  eq "failed secret scan is ERROR" "$(gstatus "$rep" secret_scan)" ERROR
+  eq "failed forbidden scan is ERROR" "$(gstatus "$rep" forbidden_patterns)" ERROR
+  # 3. a ~1.5 MB phpcs report (legacy file): new violations are still separated from debt; the baseline still counts it
+  cfg="$(jq -c '.testing.commands.phpcs = "vendor/bin/phpcs --standard=Magento2"' <<<"$FIXTURE_CONFIG" | jq -c '.quality_gates.exceptions = [.quality_gates.exceptions[] | select(.gate != "phpcs_magento2")]')"
+  new_project "$cfg"
+  mkdir -p "$P/vendor/bin"; printf '%s\n' "$FAKE_PHPCS" >"$P/vendor/bin/phpcs"; chmod +x "$P/vendor/bin/phpcs"
+  printf '\n.ai-workflow/\nvendor/\n' >>"$P/.gitignore"
+  { printf '<?php\n'; awk 'BEGIN { for (i = 0; i < 15000; i++) printf "// BADSTYLE legacy %05d\n", i }'; } >"$P/$legacy"
+  sc baseline.sh capture >/dev/null
+  eq "big report: baseline counts debt" "$(jq '.tools.phpcs.total' "$P/.claude/mage-baseline.json")" 15000
+  in_p git add -A; in_p git commit -qm "chore: legacy + baseline"; in_p git switch -q -c feature/ACME-300-points
+  sc ticket.sh start ACME-300 >/dev/null; write_plan ACME-300 "$PLAN_LOW"; in_p git add -A; in_p git commit -qm spec
+  printf '// clean change\n' >>"$P/$legacy"
+  rep="$(sc run-gates.sh --base main --json --only phpcs)"
+  eq "big report: legacy debt not blocking" "$(gstatus "$rep" phpcs)" PASS
+  has "big report: debt counted" "$(jq -r '.results[] | select(.gate == "phpcs") | .summary' <<<"$rep")" "15000 pre-existing"
+  printf '// BADSTYLE new\n' >>"$P/$legacy"
+  eq "big report: new violation blocks" "$(gstatus "$(sc run-gates.sh --base main --json --only phpcs)" phpcs)" FAIL
+  has "big report: baseline report" "$(sc baseline.sh report)" "phpcs: 15000 -> 15001 (+1)"
+}
+
 run config.policy t_config_policy
 run config.project_checks t_config_project_checks
 run guards.bash t_guards_bash
@@ -1117,6 +1166,7 @@ run new_violations_baseline t_new_violations_baseline
 run phase_addons t_phase_addons
 run phase_addon_structure t_phase_addon_structure
 run managed_floor t_managed_floor
+run large_inputs t_large_inputs
 run structure t_structure
 
 echo

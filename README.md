@@ -97,7 +97,7 @@ they need GitHub access first (e.g. `gh auth login`).
 ## Validate this repo
 ```
 git clone https://github.com/Radicleinc/magento-workflow.git && cd magento-workflow
-bash tests/run-tests.sh --strict       # ~730 assertions; --strict fails on any skipped check (use it in CI)
+bash tests/run-tests.sh --strict       # ~750 assertions; --strict fails on any skipped check (use it in CI)
 claude plugin validate .               # marketplace + plugin manifests
 examples/demo/run_demo.sh              # end-to-end lifecycle on the sample project
 ```
@@ -106,4 +106,4 @@ git. PHP is optional on the host; PHP lint/tests run through the project's exec 
 Check with `bash plugins/mage/scripts/check-deps.sh`.
 
 ## Status
-Version 1.7.1 (see [CHANGELOG.md](CHANGELOG.md)). What was validated and what still needs real-world testing: [docs/validation-report.md](docs/validation-report.md).
+Version 1.7.2 (see [CHANGELOG.md](CHANGELOG.md)). What was validated and what still needs real-world testing: [docs/validation-report.md](docs/validation-report.md).

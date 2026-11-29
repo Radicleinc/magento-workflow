@@ -49,10 +49,13 @@ measure() { # key json-flag -> JSON summary on stdout, or {"unavailable": reason
     || jq -n -c '{unavailable: "tool ran but returned no JSON report"}'
 }
 
-CS="$(measure phpcs --report=json)"; ST="$(measure phpstan '--error-format=json --no-progress')"
-NOW_J="$(jq -n -c --argjson cs "$CS" --argjson st "$ST" \
+# per-file summaries grow with the project: pass them to jq as files, never as arguments (argument size limit)
+BW="$(mktemp -d 2>/dev/null || mktemp -d -t mage)"; trap 'rm -rf "$BW"' EXIT
+measure phpcs --report=json >"$BW/cs.json"; measure phpstan '--error-format=json --no-progress' >"$BW/st.json"
+NOW_J="$(jq -n -c --slurpfile cs "$BW/cs.json" --slurpfile st "$BW/st.json" \
   --arg at "$(mage_now)" --arg c "$(git rev-parse --short HEAD 2>/dev/null || echo none)" --arg p "$PATHS" \
-  '{captured_at: $at, commit: $c, paths: ($p | split(",")), tools: {phpcs: $cs, phpstan: $st}}')" || { echo "baseline.sh: could not build the report" >&2; exit 1; }
+  '{captured_at: $at, commit: $c, paths: ($p | split(",")), tools: {phpcs: $cs[0], phpstan: $st[0]}}')" || { echo "baseline.sh: could not build the report" >&2; exit 1; }
+printf '%s' "$NOW_J" >"$BW/now.json"
 
 if [ "$MODE" = capture ]; then
   mkdir -p "$PROJ/.claude"; jq . <<<"$NOW_J" >"$OUTF"
@@ -63,7 +66,7 @@ if [ "$MODE" = capture ]; then
 fi
 
 [ -f "$OUTF" ] || { echo "No baseline yet: run baseline.sh capture (normally during /mage:onboard)." >&2; exit 1; }
-CMP="$(jq -c --argjson now "$NOW_J" '. as $b | {baseline_at: $b.captured_at, baseline_commit: $b.commit, now_commit: $now.commit,
+CMP="$(jq -c --slurpfile nowf "$BW/now.json" '$nowf[0] as $now | . as $b | {baseline_at: $b.captured_at, baseline_commit: $b.commit, now_commit: $now.commit,
   tools: ($now.tools | to_entries | map(.key as $k | .value as $n | ($b.tools[$k] // {}) as $o
     | {key: $k, value: (if $n.unavailable or $o.unavailable then {unavailable: ($n.unavailable // ("not in baseline: " + ($o.unavailable // "?")))}
         else {baseline: $o.total, now: $n.total, delta: ($n.total - $o.total),

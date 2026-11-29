@@ -24,9 +24,12 @@ first_existing() { local c; for c in "$@"; do [ -e "$c" ] && { echo "$c"; return
 yaml_val() { [ -f "$1" ] && sed -n "s/^[[:space:]]*$2[[:space:]]*:[[:space:]]*['\"]\{0,1\}\([^'\"#]*\).*/\1/p" "$1" | head -1 | sed 's/[[:space:]]*$//'; }
 
 # ------------------------------------------------------------------ composer
-COMPOSER="$(jfile composer.json)"; LOCK="$(jfile composer.lock)"
-COMP="$(jq -n -c --argjson c "$COMPOSER" --argjson l "$LOCK" '
-  (($c.require // {}) + ($c["require-dev"] // {})) as $req
+# Both files go to jq on stdin: composer.lock is often several MB, far beyond the command-line argument limit
+# (128 KB per argument on Linux, 1 MB in total on macOS).
+COMPOSER="$(jfile composer.json)"
+COMP="$({ printf '%s\n' "$COMPOSER"; jfile composer.lock; } | jq -s -c '
+  .[0] as $c | .[1] as $l
+  | (($c.require // {}) + ($c["require-dev"] // {})) as $req
   | ((($l.packages // []) + ($l["packages-dev"] // [])) | map({key: .name, value: .}) | from_entries) as $pk
   | def ver($n): ($pk[$n].version // $req[$n] // null) | if . == null then null else ltrimstr("v") end;
     def has($n): ($req[$n] != null) or ($pk[$n] != null);
