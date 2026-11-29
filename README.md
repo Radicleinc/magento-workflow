@@ -64,10 +64,22 @@ tests/live-guard-check.sh              secret-guard check inside a real Claude C
 ```
 claude
 /plugin marketplace add Radicleinc/magento-workflow      # if not registered by managed settings
-/plugin install mage@radicle-engineering
+/plugin install mage@radicle-engineering                 # choose "Install for you, in this repo only (local scope)"
 /mage:onboard
 ```
 Commit the generated `.claude/settings.json`, `.claude/magento-workflow.json`, `CLAUDE.md`, `.gitignore` changes.
+
+**Which install scope to choose** (asked by `/plugin install`):
+
+| Scope | Choose it? | Why |
+|---|---|---|
+| **Local** ("for you, in this repo only") | **Yes: the first developer on the repo** | Writes only to `.claude/settings.local.json` (gitignored). `/mage:onboard` then creates the committed `.claude/settings.json` from the company template: marketplace, enabled plugin **and** the project permission rules |
+| Project ("for all collaborators") | No | Creates a `.claude/settings.json` with only the plugin entries. `/mage:onboard` never overwrites an existing file, so the company permission rules (secret-file denies, force-push/merge denies, asks for push/composer/npm) would be missing. If this happened, delete that file before committing and run `/mage:onboard` |
+| User ("for you", all repos) | No | Turns the plugin, its hooks and phase rules on in every repository on the machine, including non-Magento ones |
+
+Everyone else does **not** run `/plugin install`: after pulling the committed `.claude/settings.json`, they open the repo in Claude
+Code, trust the folder and accept the prompt to add the `radicle-engineering` marketplace and install `mage`. For a private repo,
+they need GitHub access first (e.g. `gh auth login`).
 
 **Developers:** start with the [workflow guide](docs/workflow-guide.md).
 
