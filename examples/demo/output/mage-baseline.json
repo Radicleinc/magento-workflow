@@ -1,0 +1,15 @@
+{
+  "captured_at": "2026-11-29T14:52:46+0530",
+  "commit": "7ef5ef4",
+  "paths": [
+    "app/code/Acme"
+  ],
+  "tools": {
+    "phpcs": {
+      "unavailable": "vendor/bin/phpcs produced no JSON report (not installed in the runtime?)"
+    },
+    "phpstan": {
+      "unavailable": "vendor/bin/phpstan produced no JSON report (not installed in the runtime?)"
+    }
+  }
+}

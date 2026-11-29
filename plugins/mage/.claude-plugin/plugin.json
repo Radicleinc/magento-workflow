@@ -1,0 +1,15 @@
+{
+  "name": "mage",
+  "version": "1.7.0",
+  "description": "Company standard AI-assisted Magento 2 / Adobe Commerce development workflow.",
+  "author": {
+    "name": "Engineering Standards Group"
+  },
+  "keywords": [
+    "magento",
+    "adobe-commerce",
+    "php",
+    "workflow"
+  ],
+  "license": "UNLICENSED"
+}

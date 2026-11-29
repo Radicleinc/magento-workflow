@@ -1,0 +1,7 @@
+M	app/code/Acme/Loyalty/Model/Config.php
+M	app/code/Acme/Loyalty/Model/PointsCalculator.php
+M	app/code/Acme/Loyalty/README.md
+M	app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php
+M	app/code/Acme/Loyalty/etc/adminhtml/system.xml
+M	app/code/Acme/Loyalty/etc/config.xml
+M	dev/tools/smoke-loyalty.php

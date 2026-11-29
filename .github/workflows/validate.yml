@@ -1,0 +1,30 @@
+name: Validate workflow
+on:
+  pull_request:
+  push:
+    branches: [main, "release/**"]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "8.3", tools: none, extensions: dom, xml }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Install Claude Code CLI (for manifest validation only)
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Validate marketplace and plugin manifests
+        run: |
+          claude plugin validate .
+          claude plugin validate plugins/mage
+      - name: Test suite
+        run: |
+          sudo apt-get install -y jq shellcheck libxml2-utils
+          bash tests/run-tests.sh --strict      # any skipped check fails the build
+      - name: End-to-end demo (fails if any phase is blocked)
+        run: examples/demo/run_demo.sh /tmp/mage-demo
+      - name: Live guard check in real Claude Code (needs the ANTHROPIC_API_KEY secret)
+        if: ${{ github.event_name == 'push' }}
+        env: { ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }
+        run: bash tests/live-guard-check.sh --with-managed     # exit 3 (cannot run) fails the release build too

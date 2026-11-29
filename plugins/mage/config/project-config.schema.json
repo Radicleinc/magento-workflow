@@ -1,0 +1,586 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/magento-workflow.schema.json",
+  "title": "Magento AI workflow - project configuration (.claude/magento-workflow.json)",
+  "description": "Editor assistance only. Authoritative validation (including company policy: locked / superset / max rules) is scripts/mage-config.sh validate.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "workflow_version": {
+      "type": "string",
+      "description": "Compatible workflow plugin versions, e.g. ^1.0"
+    },
+    "project": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "platform": {
+      "type": "object",
+      "properties": {
+        "edition": {
+          "enum": [
+            "magento-open-source",
+            "adobe-commerce",
+            "adobe-commerce-cloud",
+            "mage-os"
+          ]
+        },
+        "magento_version": {
+          "type": "string"
+        },
+        "php_version": {
+          "type": "string"
+        },
+        "frontend": {
+          "enum": [
+            "luma",
+            "hyva",
+            "pwa-studio",
+            "headless",
+            "custom",
+            "mixed"
+          ]
+        },
+        "search": {
+          "type": "string"
+        },
+        "cache": {
+          "type": "string"
+        },
+        "queue": {
+          "type": "string"
+        },
+        "database": {
+          "type": "string"
+        },
+        "full_page_cache": {
+          "type": "string"
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "exec_prefix": {
+          "type": "string",
+          "description": "Prefix for PHP/Magento CLI commands, e.g. 'warden env exec -T php-fpm', 'ddev exec', '' for native"
+        },
+        "magento_cli": {
+          "type": "string"
+        }
+      }
+    },
+    "code": {
+      "type": "object",
+      "properties": {
+        "vendor_namespaces": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "custom_module_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "themes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "coding_standard": {
+          "type": "string"
+        },
+        "strict_types": {
+          "type": "boolean"
+        },
+        "conventions_doc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "modules": {
+      "type": "object"
+    },
+    "integrations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "transport": {
+            "type": "string"
+          },
+          "docs": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "apis": {
+      "type": "object",
+      "properties": {
+        "rest": {
+          "type": "boolean"
+        },
+        "graphql": {
+          "type": "boolean"
+        },
+        "specs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "testing": {
+      "type": "object",
+      "properties": {
+        "commands": {
+          "type": "object",
+          "description": "Gate name -> shell command. Known gates: php_lint, phpcs, phpstan, unit, integration, api_rest, api_graphql, di_compile, frontend",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "coverage_command": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "browser": {
+          "type": "object",
+          "description": "Browser (storefront) testing, decided during /mage:onboard.",
+          "properties": {
+            "framework": {
+              "enum": [
+                "playwright",
+                "cypress",
+                "none"
+              ]
+            },
+            "base_url": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Local dev store URL the browser tests run against (never production)."
+            },
+            "test_dir": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "decision": {
+              "type": "string",
+              "description": "installed | existing | declined, with who decided"
+            },
+            "declined_reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "ci": {
+      "type": "object"
+    },
+    "deployment": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "ticketing": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "enum": [
+            "jira",
+            "github",
+            "gitlab",
+            "azure-devops",
+            "linear",
+            "manual"
+          ]
+        },
+        "key_pattern": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "business_rules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "compliance": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stages": {
+      "type": "object",
+      "description": "Enable/disable optional stages (spec, implementation, pr, docs). testing and review are locked on.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "description": "Phase-command enforcement. enforce_phase_commands is locked by company policy.",
+      "properties": {
+        "enforce_phase_commands": {
+          "type": "boolean"
+        },
+        "test_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Globs for test files (writable in /mage:implement and /mage:test). Projects may add, never remove."
+        },
+        "setup_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tooling files writable in /mage:onboard and /mage:implement (package.json, Playwright config ...)."
+        }
+      }
+    },
+    "risk": {
+      "type": "object",
+      "properties": {
+        "high_risk_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "high_risk_file_threshold": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "block_on_severity": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          }
+        },
+        "security_review": {
+          "enum": [
+            "always",
+            "on_risk"
+          ]
+        }
+      }
+    },
+    "quality_gates": {
+      "type": "object",
+      "properties": {
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "custom": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "command"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "command": {
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "timeout": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "triggers": {
+          "type": "array",
+          "description": "Extra project triggers (company triggers always apply).",
+          "items": {
+            "type": "object",
+            "required": [
+              "gate",
+              "when"
+            ],
+            "properties": {
+              "gate": {
+                "type": "string"
+              },
+              "level": {
+                "enum": [
+                  "required",
+                  "recommended"
+                ]
+              },
+              "when": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "why": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "exceptions": {
+          "type": "array",
+          "description": "Time-boxed waivers for gates the project cannot run yet. Never applies to FAIL.",
+          "items": {
+            "type": "object",
+            "required": [
+              "gate",
+              "reason",
+              "approved_by",
+              "expires"
+            ],
+            "properties": {
+              "gate": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "approved_by": {
+                "type": "string"
+              },
+              "expires": {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "properties": {
+        "protected_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "secret_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "git": {
+      "type": "object",
+      "properties": {
+        "base_branch": {
+          "type": "string"
+        },
+        "protected_branches": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "branch_pattern": {
+          "type": "string"
+        },
+        "commit_convention": {
+          "enum": [
+            "conventional",
+            "ticket-prefix",
+            "free"
+          ]
+        }
+      }
+    },
+    "data_policy": {
+      "type": "object",
+      "properties": {
+        "web_access": {
+          "enum": [
+            "allow",
+            "ask",
+            "deny"
+          ]
+        },
+        "allowed_mcp_servers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "client_ai_policy_doc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "commit_artifacts": {
+          "type": "boolean"
+        }
+      }
+    },
+    "docs": {
+      "type": "object"
+    },
+    "extensions": {
+      "type": "object",
+      "properties": {
+        "review_rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Project agents in .claude/agents (declare to acknowledge; must not reuse company agent names)"
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "phase_skills": {
+          "type": "object",
+          "description": "Phase (spec, implement, test, review, pr, docs) -> project skills from .claude/skills/<name>/SKILL.md that the phase runs, in order, after its main work and before it is marked done. Names must not equal a company skill.",
+          "propertyNames": {
+            "enum": [
+              "spec",
+              "implement",
+              "test",
+              "review",
+              "pr",
+              "docs"
+            ]
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "description": "Per-ticket spec files: <dir>/<TICKET>.md, committed with the branch; the source of truth for state, requirement, decisions and plan.",
+      "properties": {
+        "dir": {
+          "type": "string",
+          "default": "specs"
+        }
+      }
+    }
+  }
+}

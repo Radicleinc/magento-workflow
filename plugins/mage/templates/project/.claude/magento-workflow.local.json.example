@@ -1,0 +1,9 @@
+{
+  "_comment": "Copy to .claude/magento-workflow.local.json (gitignored) for personal environment differences. Only 'runtime' and 'developer' keys are honoured; anything else is rejected by the resolver.",
+  "runtime": {
+    "exec_prefix": "ddev exec"
+  },
+  "developer": {
+    "base_branch": "origin/develop"
+  }
+}

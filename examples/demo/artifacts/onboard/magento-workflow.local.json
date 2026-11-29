@@ -1,0 +1,5 @@
+{
+  "_comment": "Developer-local (gitignored): this demo machine has PHP on the host and no Warden, so run commands natively.",
+  "runtime": { "exec_prefix": "" },
+  "developer": { "base_branch": "main" }
+}

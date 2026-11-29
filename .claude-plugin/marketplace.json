@@ -1,0 +1,25 @@
+{
+  "name": "company-engineering-v1",
+  "owner": {
+    "name": "Engineering Leadership",
+    "email": "engineering-standards@example.com"
+  },
+  "metadata": {
+    "description": "Company-wide Claude Code plugins. Owned by the Engineering Standards group; changes go through PR review by CODEOWNERS. Major-version channel: this marketplace name tracks the release/1.x branch; a breaking 2.x release ships as company-engineering-v2."
+  },
+  "plugins": [
+    {
+      "name": "mage",
+      "source": "./plugins/mage",
+      "description": "AI-assisted Magento 2 / Adobe Commerce development workflow: ticket analysis, planning, implementation, testing, review, PR preparation, onboarding, with safety hooks and audit logging.",
+      "category": "development",
+      "keywords": [
+        "magento",
+        "adobe-commerce",
+        "php",
+        "workflow",
+        "code-review"
+      ]
+    }
+  ]
+}

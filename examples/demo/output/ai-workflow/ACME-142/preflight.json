@@ -1,0 +1,22 @@
+{
+  "ticket": "ACME-142",
+  "ready": true,
+  "blockers": [],
+  "warnings": [
+    "Gates NOT executed - must be stated in the PR: phpcs (ERROR: tool for `vendor/bin/phpcs` not available (run composer install?) [WAIVED until 2026-12-29 by lead@acme.test: magento/magento-coding-standard not installed yet (MAINT-12)]); phpstan (ERROR: tool for `vendor/bin/phpstan` not available (run composer install?)); unit (ERROR: tool for `vendor/bin/phpunit` not available (run composer install?) [WAIVED until 2026-12-29 by lead@acme.test: phpunit not installed in this environment yet (MAINT-12)])"
+  ],
+  "info": [
+    "Diff risk: medium (7 files changed)",
+    "ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-11-29T14:53:04+0530); unchanged since"
+  ],
+  "branch": "feature/ACME-142-vip-loyalty-multiplier",
+  "changed_files": [
+    "app/code/Acme/Loyalty/Model/Config.php",
+    "app/code/Acme/Loyalty/Model/PointsCalculator.php",
+    "app/code/Acme/Loyalty/README.md",
+    "app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php",
+    "app/code/Acme/Loyalty/etc/adminhtml/system.xml",
+    "app/code/Acme/Loyalty/etc/config.xml",
+    "dev/tools/smoke-loyalty.php"
+  ]
+}

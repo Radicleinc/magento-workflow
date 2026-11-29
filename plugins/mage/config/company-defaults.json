@@ -1,0 +1,322 @@
+{
+  "schema_version": 1,
+  "workflow_version": "1.0.0",
+  "policy": {
+    "_comment": "Governs how project/local config may change company values. locked = must equal company value. superset = list; projects may add, never remove. max = number; projects may lower, never raise. local_allowed_keys = the only top-level keys a developer's .local.json may set.",
+    "locked": [
+      "safety.allow_vendor_edits",
+      "safety.allow_core_edits",
+      "safety.allow_production_operations",
+      "safety.allow_destructive_db",
+      "git.allow_auto_merge",
+      "git.allow_force_push",
+      "audit.enabled",
+      "stages.testing.enabled",
+      "stages.review.enabled",
+      "workflow.enforce_phase_commands",
+      "review.require_executed_test_evidence",
+      "quality_gates.new_violations_only"
+    ],
+    "superset": [
+      "review.block_on_severity",
+      "quality_gates.required",
+      "safety.protected_paths",
+      "safety.secret_files",
+      "git.protected_branches",
+      "risk.high_risk_paths",
+      "quality_gates.triggers",
+      "workflow.test_paths"
+    ],
+    "max": [
+      "risk.high_risk_file_threshold"
+    ],
+    "local_allowed_keys": [
+      "runtime",
+      "developer"
+    ]
+  },
+  "stages": {
+    "spec": {
+      "enabled": true
+    },
+    "implementation": {
+      "enabled": true
+    },
+    "testing": {
+      "enabled": true
+    },
+    "review": {
+      "enabled": true
+    },
+    "pr": {
+      "enabled": true
+    },
+    "docs": {
+      "enabled": true
+    }
+  },
+  "workflow": {
+    "_note": "Phases run only from commands the developer types (/mage:spec, /mage:implement, ...): a UserPromptExpansion hook writes a phase grant that ticket.sh and the file/bash guards require. Running /mage:implement is the developer's approval of the spec; it records a spec lock, and every later phase stops if the spec changed after that.",
+    "enforce_phase_commands": true,
+    "test_paths": [
+      "**/Test/**",
+      "dev/tests/**",
+      "tests/**",
+      "e2e/**",
+      "playwright/**",
+      "cypress/**",
+      "**/*.spec.ts",
+      "**/*.spec.js",
+      "**/*.cy.ts",
+      "**/*.cy.js"
+    ],
+    "setup_paths": [
+      ".gitignore",
+      "package.json",
+      "package-lock.json",
+      "yarn.lock",
+      "pnpm-lock.yaml",
+      "playwright.config.ts",
+      "playwright.config.js",
+      "cypress.config.ts",
+      "cypress.config.js",
+      ".claude/magento-workflow.local.json"
+    ]
+  },
+  "risk": {
+    "high_risk_file_threshold": 15,
+    "high_risk_paths": [
+      "**/etc/db_schema.xml",
+      "**/Setup/Patch/**",
+      "**/Setup/*Schema*.php",
+      "**/Setup/*Data*.php",
+      "**/etc/di.xml",
+      "**/etc/acl.xml",
+      "**/etc/webapi.xml",
+      "**/etc/schema.graphqls",
+      "**/etc/payment.xml",
+      "**/etc/crontab.xml",
+      "**/etc/queue*.xml",
+      "**/etc/communication.xml",
+      "**/Checkout/**",
+      "**/Payment/**",
+      "**/Model/Payment/**",
+      "composer.json",
+      "composer.lock",
+      "app/etc/config.php",
+      ".magento.app.yaml",
+      ".magento.env.yaml",
+      ".magento/**"
+    ],
+    "high_risk_keywords": [
+      "payment",
+      "checkout",
+      "authentication",
+      "authorization",
+      "acl",
+      "customer data",
+      "pii",
+      "schema",
+      "migration",
+      "price",
+      "tax",
+      "order"
+    ]
+  },
+  "review": {
+    "block_on_severity": [
+      "critical",
+      "high"
+    ],
+    "security_review": "always",
+    "require_executed_test_evidence": true
+  },
+  "quality_gates": {
+    "required": [
+      "php_lint",
+      "secret_scan",
+      "forbidden_patterns"
+    ],
+    "recommended": [
+      "phpcs_magento2",
+      "phpstan",
+      "unit"
+    ],
+    "_triggers_note": "A trigger makes a gate REQUIRED (or recommended) when a changed or deleted file matches one of its globs. Company triggers cannot be removed by projects (superset); projects add their own here too. A gate that cannot run only stops blocking through quality_gates.exceptions (an expiring, named waiver), which never turns a FAIL into a pass.",
+    "triggers": [
+      {
+        "gate": "xml_wellformed",
+        "level": "required",
+        "when": [
+          "**/*.xml"
+        ],
+        "why": "XML changed"
+      },
+      {
+        "gate": "phpcs_magento2",
+        "level": "required",
+        "when": [
+          "**/*.php",
+          "**/*.phtml"
+        ],
+        "why": "PHP changed (Magento coding standard)"
+      },
+      {
+        "gate": "unit",
+        "level": "required",
+        "when": [
+          "app/code/**/Model/**/*.php",
+          "app/code/**/Service/**/*.php",
+          "app/code/**/Plugin/**/*.php",
+          "app/code/**/Observer/**/*.php",
+          "app/code/**/Helper/**/*.php",
+          "app/code/**/Cron/**/*.php",
+          "app/code/**/Model/*.php"
+        ],
+        "why": "business logic changed"
+      },
+      {
+        "gate": "di_compile",
+        "level": "required",
+        "when": [
+          "**/etc/di.xml",
+          "**/etc/*/di.xml",
+          "**/etc/module.xml",
+          "**/registration.php",
+          "**/etc/extension_attributes.xml"
+        ],
+        "why": "DI configuration or module declaration changed"
+      },
+      {
+        "gate": "integration",
+        "level": "required",
+        "when": [
+          "**/etc/db_schema.xml",
+          "**/etc/db_schema_whitelist.json",
+          "**/Setup/**",
+          "**/Model/ResourceModel/**"
+        ],
+        "why": "database schema or data access changed"
+      },
+      {
+        "gate": "api_rest",
+        "level": "required",
+        "when": [
+          "**/etc/webapi.xml",
+          "app/code/*/*/Api/**"
+        ],
+        "why": "REST API contract changed"
+      },
+      {
+        "gate": "api_graphql",
+        "level": "required",
+        "when": [
+          "**/etc/schema.graphqls",
+          "**/Model/Resolver/**"
+        ],
+        "why": "GraphQL schema or resolvers changed"
+      },
+      {
+        "gate": "phpstan",
+        "level": "recommended",
+        "when": [
+          "app/code/**/*.php"
+        ],
+        "why": "custom PHP changed (static analysis)"
+      },
+      {
+        "gate": "frontend",
+        "level": "recommended",
+        "when": [
+          "**/view/frontend/**",
+          "app/design/frontend/**"
+        ],
+        "why": "storefront templates/assets changed (frontend regression)"
+      }
+    ],
+    "new_violations_only": true,
+    "_new_violations_note": "phpcs/phpstan block only on violations in lines this change added; violations already in the file are reported as debt (scripts/baseline.sh tracks them).",
+    "exceptions": [],
+    "_exceptions_note": "Project-level waivers: [{gate, reason, approved_by, expires: YYYY-MM-DD}]. While valid, a gate that could not run (ERROR / not configured) is reported as a disclosed, non-required gap. Never applies to FAIL. Keep expiry <= 90 days; the validator warns beyond 180.",
+    "custom": []
+  },
+  "safety": {
+    "allow_vendor_edits": false,
+    "allow_core_edits": false,
+    "allow_production_operations": false,
+    "allow_destructive_db": false,
+    "protected_paths": [
+      "vendor/**",
+      "generated/**",
+      "pub/static/**",
+      "var/**",
+      "lib/internal/Magento/**",
+      "app/etc/env.php",
+      "auth.json",
+      ".claude/settings.json",
+      ".claude/settings.local.json",
+      ".ai-workflow/*/spec-lock.json",
+      ".ai-workflow/phase-grant.json"
+    ],
+    "secret_files": [
+      "**/app/etc/env.php",
+      "**/auth.json",
+      "**/.env",
+      "**/.env.*",
+      "**/*.pem",
+      "**/*.key",
+      "**/*.p12",
+      "**/*.pfx",
+      "**/id_rsa*",
+      "**/id_ed25519*",
+      "**/id_ecdsa*",
+      "**/.npmrc",
+      "**/.netrc",
+      "**/.magento.env.yaml.secret"
+    ],
+    "_secret_files_note": "Single source of truth for secret files. managed/managed-settings.json and templates/project/.claude/settings.json mirror it as Read() and Edit() deny rules (tests check parity). .magento.env.yaml is NOT a secret (Adobe: no secrets in it); it is a high-risk path that needs plan approval."
+  },
+  "git": {
+    "branch_pattern": "{type}/{ticket}-{slug}",
+    "branch_types": [
+      "feature",
+      "bugfix",
+      "hotfix",
+      "chore",
+      "security",
+      "perf"
+    ],
+    "commit_convention": "conventional",
+    "protected_branches": [
+      "main",
+      "master",
+      "develop",
+      "production",
+      "staging",
+      "release/*"
+    ],
+    "allow_auto_merge": false,
+    "allow_force_push": false
+  },
+  "data_policy": {
+    "web_access": "ask",
+    "allowed_mcp_servers": [],
+    "client_ai_policy_doc": null
+  },
+  "audit": {
+    "enabled": true,
+    "dir": ".ai-workflow",
+    "commit_artifacts": false
+  },
+  "docs": {
+    "adr_dir": "docs/adr",
+    "skip_for_trivial": true
+  },
+  "spec": {
+    "dir": "specs"
+  },
+  "extensions": {
+    "_phase_skills_note": "Project skills run inside a company phase, before it is marked done: {\"test\": [\"acme-erp-check\"]}. Phases: spec, implement, test, review, pr, docs. They add steps; they never replace company steps or checks.",
+    "phase_skills": {}
+  }
+}

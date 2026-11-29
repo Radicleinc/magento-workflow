@@ -1,0 +1,8 @@
+$ php -l app/code/Acme/Loyalty/Model/Config.php   [host PHP 8.3]
+No syntax errors detected in app/code/Acme/Loyalty/Model/Config.php
+$ php -l app/code/Acme/Loyalty/Model/PointsCalculator.php   [host PHP 8.3]
+No syntax errors detected in app/code/Acme/Loyalty/Model/PointsCalculator.php
+$ php -l app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php   [host PHP 8.3]
+No syntax errors detected in app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php
+$ php -l dev/tools/smoke-loyalty.php   [host PHP 8.3]
+No syntax errors detected in dev/tools/smoke-loyalty.php

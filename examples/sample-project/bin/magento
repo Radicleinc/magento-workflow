@@ -1,0 +1,5 @@
+#!/usr/bin/env php
+<?php
+// Sample skeleton: real projects have the Magento CLI here.
+fwrite(STDERR, "bin/magento is not available in the sample skeleton\n");
+exit(1);

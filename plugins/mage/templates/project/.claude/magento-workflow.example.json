@@ -1,0 +1,178 @@
+{
+  "$schema": "https://example.com/schemas/magento-workflow.schema.json",
+  "workflow_version": "^1.0",
+  "project": {
+    "name": "northwind-outdoor",
+    "client": "Northwind Outdoor GmbH",
+    "description": "B2C outdoor equipment store, DE/AT/CH websites, 3 locales"
+  },
+  "platform": {
+    "edition": "adobe-commerce-cloud",
+    "magento_version": "2.4.7-p3",
+    "php_version": "8.3",
+    "frontend": "hyva",
+    "search": "opensearch 2.12",
+    "cache": "valkey 8.0",
+    "queue": "rabbitmq 3.13",
+    "database": "mariadb 10.6",
+    "full_page_cache": "fastly"
+  },
+  "runtime": {
+    "tool": "warden",
+    "exec_prefix": "warden env exec -T php-fpm",
+    "magento_cli": "bin/magento"
+  },
+  "code": {
+    "vendor_namespaces": [
+      "Northwind"
+    ],
+    "custom_module_paths": [
+      "app/code/Northwind"
+    ],
+    "themes": [
+      "Northwind/hyva"
+    ],
+    "coding_standard": "Magento2",
+    "strict_types": true,
+    "conventions_doc": "docs/CONVENTIONS.md"
+  },
+  "modules": {
+    "third_party": [
+      "hyva-themes/magento2-default-theme",
+      "hyva-themes/magento2-hyva-checkout",
+      "adyen/module-payment",
+      "amasty/module-shop-by-brand",
+      "klaviyo/magento2-extension"
+    ],
+    "notes": "Amasty Shop by Brand has a Hyv\u00e4 compat module; do not modify Adyen config paths - managed by payments team."
+  },
+  "integrations": [
+    {
+      "name": "SAP S/4HANA (orders, stock)",
+      "module": "Northwind_ErpConnector",
+      "direction": "bidirectional",
+      "transport": "RabbitMQ topic northwind.erp.*",
+      "docs": "docs/integrations/erp.md"
+    },
+    {
+      "name": "Akeneo PIM",
+      "module": "Northwind_PimImport",
+      "direction": "inbound",
+      "transport": "nightly cron import",
+      "docs": "docs/integrations/pim.md"
+    },
+    {
+      "name": "Adyen",
+      "module": "adyen/module-payment",
+      "direction": "outbound + webhooks",
+      "docs": "vendor docs"
+    }
+  ],
+  "apis": {
+    "rest": true,
+    "graphql": true,
+    "specs": [
+      "docs/api/northwind-rest.md"
+    ]
+  },
+  "testing": {
+    "commands": {
+      "phpcs": "vendor/bin/phpcs --standard=dev/tests/static/phpcs.xml --extensions=php,phtml",
+      "phpstan": "vendor/bin/phpstan analyse -c phpstan.neon --no-progress",
+      "unit": "vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist",
+      "integration": "cd dev/tests/integration && ../../../vendor/bin/phpunit --testsuite Northwind",
+      "api_graphql": "vendor/bin/phpunit -c dev/tests/api-functional/phpunit_graphql.xml --testsuite Northwind",
+      "di_compile": "bin/magento setup:di:compile",
+      "frontend": "warden shell -c 'npx playwright test'"
+    },
+    "browser": {
+      "framework": "playwright",
+      "base_url": "https://app.northwind.test",
+      "test_dir": "tests/e2e",
+      "decision": "installed during /mage:onboard (lead: jane.doe@example.com)"
+    },
+    "coverage_command": "XDEBUG_MODE=coverage vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist --coverage-text",
+    "notes": [
+      "Integration tests need `warden env up` with the magento_integration_tests DB."
+    ]
+  },
+  "ci": {
+    "provider": "github-actions",
+    "files": [
+      ".github/workflows/qa.yml"
+    ]
+  },
+  "deployment": {
+    "target": "adobe-commerce-cloud",
+    "notes": "Integration \u2192 Staging \u2192 Production via Cloud branches; production deploys only by release manager on Tuesdays/Thursdays."
+  },
+  "ticketing": {
+    "system": "jira",
+    "key_pattern": "NWO-\\d+",
+    "url": "https://northwind.atlassian.net/browse/"
+  },
+  "git": {
+    "base_branch": "origin/develop",
+    "protected_branches": [
+      "develop",
+      "integration"
+    ]
+  },
+  "business_rules": [
+    "Prices are B2C gross (incl. VAT); CH website uses CHF and different VAT rules.",
+    "Orders must not be exported to SAP before payment is authorised (Adyen AUTHORISATION webhook).",
+    "Customer email changes require re-consent for newsletter (Klaviyo)."
+  ],
+  "compliance": [
+    "GDPR",
+    "PCI-DSS SAQ-A (hosted payment fields only)"
+  ],
+  "stages": {
+    "docs": {
+      "enabled": true
+    }
+  },
+  "workflow": {
+    "test_paths": [
+      "app/design/frontend/Northwind/hyva/tests/**"
+    ]
+  },
+  "review": {
+    "security_review": "always"
+  },
+  "quality_gates": {
+    "required": [
+      "phpcs_magento2",
+      "unit"
+    ],
+    "custom": [
+      {
+        "name": "hyva-compat-check",
+        "command": "php dev/tools/check-hyva-compat.php",
+        "required": false
+      }
+    ]
+  },
+  "safety": {
+    "protected_paths": [
+      "app/code/Northwind/Pricing/**",
+      "m2-hotfixes/**"
+    ]
+  },
+  "data_policy": {
+    "web_access": "deny",
+    "allowed_mcp_servers": [
+      "atlassian"
+    ],
+    "client_ai_policy_doc": "docs/ai-usage-agreement.md"
+  },
+  "extensions": {
+    "review_rules": [
+      "docs/ai/review-rules.md"
+    ],
+    "agents": [],
+    "skills": [
+      "erp-message-debug"
+    ]
+  }
+}

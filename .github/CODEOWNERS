@@ -1,0 +1,6 @@
+# Engineering Standards group owns the company workflow. Confirm these teams exist in the Radicleinc GitHub org
+# (Settings > Teams); GitHub ignores owners it cannot resolve.
+*                                   @Radicleinc/engineering-standards
+/managed/                           @Radicleinc/engineering-standards @Radicleinc/security
+/plugins/mage/scripts/            @Radicleinc/engineering-standards @Radicleinc/security
+/plugins/mage/config/               @Radicleinc/engineering-standards @Radicleinc/security

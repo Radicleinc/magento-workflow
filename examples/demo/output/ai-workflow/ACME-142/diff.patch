@@ -1,0 +1,241 @@
+diff --git a/app/code/Acme/Loyalty/Model/Config.php b/app/code/Acme/Loyalty/Model/Config.php
+index c7cf9db..4ce8052 100644
+--- a/app/code/Acme/Loyalty/Model/Config.php
++++ b/app/code/Acme/Loyalty/Model/Config.php
+@@ -13,6 +13,9 @@ class Config
+ {
+     public const XML_PATH_ENABLED = 'acme_loyalty/general/enabled';
+     public const XML_PATH_POINTS_PER_UNIT = 'acme_loyalty/general/points_per_currency_unit';
++    public const XML_PATH_MAX_POINTS_PER_ORDER = 'acme_loyalty/general/max_points_per_order';
++    public const XML_PATH_VIP_GROUPS = 'acme_loyalty/vip/customer_groups';
++    public const XML_PATH_VIP_MULTIPLIER = 'acme_loyalty/vip/multiplier';
+ 
+     public function __construct(
+         private readonly ScopeConfigInterface $scopeConfig
+@@ -28,4 +31,31 @@ class Config
+     {
+         return max(0.0, (float)$this->scopeConfig->getValue(self::XML_PATH_POINTS_PER_UNIT, ScopeInterface::SCOPE_STORE, $storeId));
+     }
++
++    /**
++     * Maximum points awarded for one order; 0 means unlimited.
++     */
++    public function getMaxPointsPerOrder(?int $storeId = null): int
++    {
++        return max(0, (int)$this->scopeConfig->getValue(self::XML_PATH_MAX_POINTS_PER_ORDER, ScopeInterface::SCOPE_STORE, $storeId));
++    }
++
++    /**
++     * @return int[]
++     */
++    public function getVipCustomerGroupIds(?int $storeId = null): array
++    {
++        $value = (string)$this->scopeConfig->getValue(self::XML_PATH_VIP_GROUPS, ScopeInterface::SCOPE_STORE, $storeId);
++
++        $ids = array_filter(array_map('trim', explode(',', $value)), static fn(string $id): bool => ctype_digit($id));
++
++        return array_values(array_unique(array_map('intval', $ids)));
++    }
++
++    public function getVipMultiplier(?int $storeId = null): float
++    {
++        $multiplier = (float)$this->scopeConfig->getValue(self::XML_PATH_VIP_MULTIPLIER, ScopeInterface::SCOPE_STORE, $storeId);
++
++        return $multiplier > 0 ? $multiplier : 1.0;
++    }
+ }
+diff --git a/app/code/Acme/Loyalty/Model/PointsCalculator.php b/app/code/Acme/Loyalty/Model/PointsCalculator.php
+index f3b3ac2..8a70682 100644
+--- a/app/code/Acme/Loyalty/Model/PointsCalculator.php
++++ b/app/code/Acme/Loyalty/Model/PointsCalculator.php
+@@ -21,6 +21,16 @@ class PointsCalculator implements PointsCalculatorInterface
+             return 0;
+         }
+ 
+-        return (int)floor($subtotal * $this->config->getPointsPerCurrencyUnit($storeId));
++        $rate = $this->config->getPointsPerCurrencyUnit($storeId);
++        if (in_array($customerGroupId, $this->config->getVipCustomerGroupIds($storeId), true)) {
++            $rate *= $this->config->getVipMultiplier($storeId);
++        }
++
++        $points = (int)floor($subtotal * $rate);
++
++        // The cap is a liability limit and applies to every customer, after the VIP multiplier.
++        $max = $this->config->getMaxPointsPerOrder($storeId);
++
++        return $max > 0 ? min($points, $max) : $points;
+     }
+ }
+diff --git a/app/code/Acme/Loyalty/README.md b/app/code/Acme/Loyalty/README.md
+index c92f182..38517b5 100644
+--- a/app/code/Acme/Loyalty/README.md
++++ b/app/code/Acme/Loyalty/README.md
+@@ -7,6 +7,12 @@ Awards loyalty points for orders.
+ |---|---|---|---|
+ | `acme_loyalty/general/enabled` | store | 1 | Enable points |
+ | `acme_loyalty/general/points_per_currency_unit` | store | 1 | Points per 1.00 of base subtotal (floored) |
++| `acme_loyalty/general/max_points_per_order` | store | 0 | Cap on points per order, applied after the VIP multiplier; 0 = unlimited |
++| `acme_loyalty/vip/customer_groups` | store | (none) | Customer groups that earn the VIP multiplier |
++| `acme_loyalty/vip/multiplier` | store | 2 | Multiplier for VIP groups (values ≤ 0 fall back to 1) |
++
++## Calculation
++`points = floor(base_subtotal × points_per_currency_unit × (VIP ? multiplier : 1))`, then capped at `max_points_per_order` if > 0.
+ 
+ ## Service contract
+ `Acme\Loyalty\Api\PointsCalculatorInterface::calculate(float $subtotal, int $customerGroupId, ?int $storeId): int`
+diff --git a/app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php b/app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php
+index a36a2b9..10826c8 100644
+--- a/app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php
++++ b/app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php
+@@ -10,25 +10,62 @@ use PHPUnit\Framework\TestCase;
+ 
+ class PointsCalculatorTest extends TestCase
+ {
++    private const VIP_GROUP = 4;
++    private const GENERAL_GROUP = 1;
++
+     private Config&MockObject $config;
+     private PointsCalculator $calculator;
+ 
+     protected function setUp(): void
+     {
+         $this->config = $this->createMock(Config::class);
++        $this->config->method('isEnabled')->willReturn(true);
++        $this->config->method('getPointsPerCurrencyUnit')->willReturn(1.5);
++        $this->config->method('getVipCustomerGroupIds')->willReturn([self::VIP_GROUP]);
++        $this->config->method('getVipMultiplier')->willReturn(2.0);
+         $this->calculator = new PointsCalculator($this->config);
+     }
+ 
+     public function testReturnsZeroWhenDisabled(): void
+     {
+-        $this->config->method('isEnabled')->willReturn(false);
+-        self::assertSame(0, $this->calculator->calculate(100.0, 1));
++        $config = $this->createMock(Config::class);
++        $config->method('isEnabled')->willReturn(false);
++        self::assertSame(0, (new PointsCalculator($config))->calculate(100.0, self::GENERAL_GROUP));
+     }
+ 
+     public function testFloorsPoints(): void
+     {
+-        $this->config->method('isEnabled')->willReturn(true);
+-        $this->config->method('getPointsPerCurrencyUnit')->willReturn(1.5);
+-        self::assertSame(149, $this->calculator->calculate(99.99, 1));
++        self::assertSame(149, $this->calculator->calculate(99.99, self::GENERAL_GROUP));
++    }
++
++    /** @ac AC1 */
++    public function testVipGroupEarnsMultipliedPoints(): void
++    {
++        self::assertSame(300, $this->calculator->calculate(100.0, self::VIP_GROUP));
++    }
++
++    /** @ac AC2 */
++    public function testNonVipGroupIsNotMultiplied(): void
++    {
++        self::assertSame(150, $this->calculator->calculate(100.0, self::GENERAL_GROUP));
++    }
++
++    /** @ac AC3 */
++    public function testMaxPointsCapsRegularCustomers(): void
++    {
++        $this->config->method('getMaxPointsPerOrder')->willReturn(100);
++        self::assertSame(100, $this->calculator->calculate(100.0, self::GENERAL_GROUP));
++    }
++
++    /** @ac AC3 */
++    public function testMaxPointsCapsVipAfterMultiplier(): void
++    {
++        $this->config->method('getMaxPointsPerOrder')->willReturn(200);
++        self::assertSame(200, $this->calculator->calculate(100.0, self::VIP_GROUP));
++    }
++
++    public function testZeroSubtotalEarnsNothing(): void
++    {
++        self::assertSame(0, $this->calculator->calculate(0.0, self::VIP_GROUP));
+     }
+ }
+diff --git a/app/code/Acme/Loyalty/etc/adminhtml/system.xml b/app/code/Acme/Loyalty/etc/adminhtml/system.xml
+index 8f32e98..19506e5 100644
+--- a/app/code/Acme/Loyalty/etc/adminhtml/system.xml
++++ b/app/code/Acme/Loyalty/etc/adminhtml/system.xml
+@@ -15,6 +15,23 @@
+                     <label>Points per Currency Unit</label>
+                     <validate>validate-number validate-zero-or-greater</validate>
+                 </field>
++                <field id="max_points_per_order" translate="label comment" type="text" sortOrder="30" showInDefault="1" showInWebsite="1" showInStore="1">
++                    <label>Maximum Points per Order</label>
++                    <comment>0 = unlimited. Applies to all customers, including VIP.</comment>
++                    <validate>validate-digits validate-zero-or-greater</validate>
++                </field>
++            </group>
++            <group id="vip" translate="label" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
++                <label>VIP Customers</label>
++                <field id="customer_groups" translate="label" type="multiselect" sortOrder="10" showInDefault="1" showInWebsite="1" showInStore="1">
++                    <label>VIP Customer Groups</label>
++                    <source_model>Magento\Customer\Model\Config\Source\Group\Multiselect</source_model>
++                    <can_be_empty>1</can_be_empty>
++                </field>
++                <field id="multiplier" translate="label" type="text" sortOrder="20" showInDefault="1" showInWebsite="1" showInStore="1">
++                    <label>Points Multiplier</label>
++                    <validate>validate-number validate-greater-than-zero</validate>
++                </field>
+             </group>
+         </section>
+     </system>
+diff --git a/app/code/Acme/Loyalty/etc/config.xml b/app/code/Acme/Loyalty/etc/config.xml
+index 8bb51aa..76ed174 100644
+--- a/app/code/Acme/Loyalty/etc/config.xml
++++ b/app/code/Acme/Loyalty/etc/config.xml
+@@ -5,7 +5,12 @@
+             <general>
+                 <enabled>1</enabled>
+                 <points_per_currency_unit>1</points_per_currency_unit>
++                <max_points_per_order>0</max_points_per_order>
+             </general>
++            <vip>
++                <customer_groups/>
++                <multiplier>2</multiplier>
++            </vip>
+         </acme_loyalty>
+     </default>
+ </config>
+diff --git a/dev/tools/smoke-loyalty.php b/dev/tools/smoke-loyalty.php
+index 6e54878..443e5f9 100644
+--- a/dev/tools/smoke-loyalty.php
++++ b/dev/tools/smoke-loyalty.php
+@@ -31,14 +31,29 @@ $check = static function (string $name, $expected, $actual) use (&$failures): vo
+     $failures += $ok ? 0 : 1;
+     printf("%s %s (expected %s, got %s)\n", $ok ? 'PASS' : 'FAIL', $name, var_export($expected, true), var_export($actual, true));
+ };
++$calculator = static fn(array $values): \Acme\Loyalty\Model\PointsCalculator =>
++    new \Acme\Loyalty\Model\PointsCalculator(new \Acme\Loyalty\Model\Config(new ArrayScopeConfig($values)));
+ 
+-$base = ['acme_loyalty/general/enabled' => '1', 'acme_loyalty/general/points_per_currency_unit' => '1.5'];
+-$calc = new \Acme\Loyalty\Model\PointsCalculator(new \Acme\Loyalty\Model\Config(new ArrayScopeConfig($base)));
++$base = [
++    'acme_loyalty/general/enabled' => '1',
++    'acme_loyalty/general/points_per_currency_unit' => '1.5',
++    'acme_loyalty/vip/customer_groups' => '4,5',
++    'acme_loyalty/vip/multiplier' => '2',
++];
++$calc = $calculator($base);
+ $check('floors points', 149, $calc->calculate(99.99, 1));
+ $check('zero subtotal', 0, $calc->calculate(0.0, 1));
+-
+-$disabled = new \Acme\Loyalty\Model\PointsCalculator(new \Acme\Loyalty\Model\Config(new ArrayScopeConfig(['acme_loyalty/general/enabled' => '0'] + $base)));
+-$check('disabled returns zero', 0, $disabled->calculate(100.0, 1));
++$check('VIP group 4 doubled', 300, $calc->calculate(100.0, 4));
++$check('VIP group 5 doubled', 300, $calc->calculate(100.0, 5));
++$check('general group not doubled', 150, $calc->calculate(100.0, 1));
++$check('cap for regular customer', 100, $calculator($base + ['acme_loyalty/general/max_points_per_order' => '100'])->calculate(100.0, 1));
++$check('cap applies to VIP after multiplier', 200, $calculator($base + ['acme_loyalty/general/max_points_per_order' => '200'])->calculate(100.0, 4));
++$check('VIP config with spaces/garbage', 300, $calculator(['acme_loyalty/vip/customer_groups' => ' 4, x,5'] + $base)->calculate(100.0, 4));
++// @ac AC4 (empty VIP group list means nobody is VIP)
++$check('empty VIP config', 150, $calculator(['acme_loyalty/vip/customer_groups' => ''] + $base)->calculate(100.0, 4));
++// @ac AC5 (invalid multiplier falls back to 1)
++$check('invalid multiplier falls back to 1', 150, $calculator(['acme_loyalty/vip/multiplier' => '-3'] + $base)->calculate(100.0, 4));
++$check('disabled returns zero', 0, $calculator(['acme_loyalty/general/enabled' => '0'] + $base)->calculate(100.0, 4));
+ 
+ echo $failures === 0 ? "All smoke checks passed\n" : "$failures smoke check(s) failed\n";
+ exit($failures === 0 ? 0 : 1);

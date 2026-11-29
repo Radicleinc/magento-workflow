@@ -1,0 +1,13 @@
+$ php dev/tools/smoke-loyalty.php
+PASS floors points (expected 149, got 149)
+PASS zero subtotal (expected 0, got 0)
+PASS VIP group 4 doubled (expected 300, got 300)
+PASS VIP group 5 doubled (expected 300, got 300)
+PASS general group not doubled (expected 150, got 150)
+PASS cap for regular customer (expected 100, got 100)
+PASS cap applies to VIP after multiplier (expected 200, got 200)
+PASS VIP config with spaces/garbage (expected 300, got 300)
+PASS empty VIP config (expected 150, got 150)
+PASS invalid multiplier falls back to 1 (expected 150, got 150)
+PASS disabled returns zero (expected 0, got 0)
+All smoke checks passed

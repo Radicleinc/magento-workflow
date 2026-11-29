@@ -1,0 +1,64 @@
+{
+  "criteria": [
+    {
+      "ac": "AC1",
+      "tests": [
+        {
+          "file": "app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php",
+          "name": "testVipGroupEarnsMultipliedPoints",
+          "type": "unit"
+        }
+      ]
+    },
+    {
+      "ac": "AC2",
+      "tests": [
+        {
+          "file": "app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php",
+          "name": "testNonVipGroupIsNotMultiplied",
+          "type": "unit"
+        }
+      ]
+    },
+    {
+      "ac": "AC3",
+      "tests": [
+        {
+          "file": "app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php",
+          "name": "testMaxPointsCapsRegularCustomers",
+          "type": "unit"
+        },
+        {
+          "file": "app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php",
+          "name": "testMaxPointsCapsVipAfterMultiplier",
+          "type": "unit"
+        }
+      ]
+    },
+    {
+      "ac": "AC4",
+      "tests": [
+        {
+          "file": "dev/tools/smoke-loyalty.php",
+          "name": "empty VIP config",
+          "type": "smoke"
+        }
+      ]
+    },
+    {
+      "ac": "AC5",
+      "tests": [
+        {
+          "file": "dev/tools/smoke-loyalty.php",
+          "name": "invalid multiplier falls back to 1",
+          "type": "smoke"
+        }
+      ]
+    },
+    {
+      "ac": "AC6",
+      "tests": [],
+      "manual": "Store-scoped defaults are config.xml/system.xml declarations; no integration-test DB in this project. Checked by QA scenario 6 in the admin."
+    }
+  ]
+}

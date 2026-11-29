@@ -1,0 +1,13 @@
+name: QA
+on: [pull_request]
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3' }
+      - run: composer install --no-interaction --ignore-platform-reqs
+        env: { COMPOSER_AUTH: '${{ secrets.COMPOSER_AUTH }}' }
+      - run: vendor/bin/phpcs --standard=Magento2 app/code/Acme
+      - run: vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist

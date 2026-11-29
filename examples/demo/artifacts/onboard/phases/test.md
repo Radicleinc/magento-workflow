@@ -1,0 +1,1 @@
+- Also run the custom smoke gate (`custom:smoke-loyalty` in test-results.md) and mention its result in the checkpoint.

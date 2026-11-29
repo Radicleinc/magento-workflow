@@ -1,0 +1,54 @@
+## ACME-142: VIP customers earn multiplied loyalty points, with per-order cap
+
+**Ticket:** ACME-142 (manual input)  ·  **Spec:** `specs/ACME-142.md`  ·  **Risk:** {{RISK}} (computed by classify-risk.sh)  ·  **Spec approved:** {{APPROVAL}}
+
+### Business requirement
+Customers in admin-configured VIP customer groups earn loyalty points × a configurable multiplier (2× at launch).
+A configurable maximum points per order (0 = unlimited) limits liability for all customers and applies after the multiplier.
+
+### Technical summary
+Kept the `PointsCalculatorInterface` contract unchanged (it already receives the customer group). `Model\Config` gained
+typed, store-scoped getters for the VIP groups (robust CSV parsing), multiplier (≤ 0 falls back to 1) and cap.
+`PointsCalculator` now multiplies the rate for VIP groups, floors, then caps. Admin fields live in the existing
+`acme_loyalty` section under the existing `Acme_Loyalty::config` ACL resource.
+
+### Changes
+| Module / area | Files | Change |
+|---|---|---|
+| Acme_Loyalty config | `etc/config.xml`, `etc/adminhtml/system.xml` | defaults + 3 admin fields |
+| Acme_Loyalty model | `Model/Config.php`, `Model/PointsCalculator.php` | getters; VIP multiplier then cap |
+| Docs | `README.md` | config table + formula |
+| Tests | `Test/Unit/Model/PointsCalculatorTest.php`, `dev/tools/smoke-loyalty.php` | VIP, cap, config edge cases |
+
+### Database migrations
+None (configuration values only).
+
+### Test evidence
+{{GATES_TABLE}}
+
+{{GATES_META}}
+
+### AI review
+- Spec conformance / diff review (2 passes): pass 1 found AC3 not implemented and untested (DR-1, DR-2, high); both verified fixed in pass 2. AC coverage: 5/6 automated, AC6 by manual QA (DR-3, low). Unplanned files: none.
+- Code review (2 passes): pass 1 found 1 high, 1 medium, 1 informational; high/medium verified fixed in pass 2. Open: CR-4 (informational, follow-up).
+- Security review (2 passes): SEC-1 (low) verified fixed. No open findings.
+- Accepted-risk items needing reviewer sign-off: none.
+
+### Deployment considerations
+No `setup:upgrade` needed. Standard deploy (config cache cleaned). After release, marketing sets *VIP Customer Groups* per
+store in Stores › Configuration › Customers › Loyalty Points; finance sets *Maximum Points per Order* when decided.
+
+### Rollback
+Revert the two commits. Stored config values become unused (harmless).
+
+### Risks
+Wrong VIP group selection by admins would grant extra points — mitigated by explicit selection (empty by default).
+
+{{QA_HANDOFF}}
+
+### Follow-ups (not in this PR; from the spec's Pending section)
+{{PENDING}}
+- Run PHPUnit/phpcs/phpstan in CI (not executable in the demo checkout: vendor/ not installed).
+
+---
+_Prepared with the company AI-assisted Magento workflow (mage {{VERSION}}). AI-generated code was reviewed by automated gates and AI reviewers; human review is required before merge._

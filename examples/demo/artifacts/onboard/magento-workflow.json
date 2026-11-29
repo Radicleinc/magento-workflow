@@ -1,0 +1,41 @@
+{
+  "$schema": "https://example.com/schemas/magento-workflow.schema.json",
+  "workflow_version": "^1.0",
+  "project": { "name": "acme/store", "client": "Acme Outdoor (sample)", "description": "B2C outdoor store, single website, Hyvä storefront" },
+  "platform": {
+    "edition": "magento-open-source", "magento_version": "2.4.7-p3", "php_version": "8.3", "frontend": "hyva",
+    "search": "opensearch 2.12", "cache": "redis 7.2", "queue": "rabbitmq 3.13", "database": "mariadb 10.6", "full_page_cache": "built-in (Varnish not configured locally)"
+  },
+  "runtime": { "tool": "warden", "exec_prefix": "warden env exec -T php-fpm", "magento_cli": "bin/magento" },
+  "code": {
+    "vendor_namespaces": ["Acme"], "custom_module_paths": ["app/code/Acme"], "themes": ["Acme/hyva"],
+    "coding_standard": "Magento2", "strict_types": true, "conventions_doc": null
+  },
+  "modules": {
+    "third_party": ["amasty/module-shop-by-brand", "hyva-themes/magento2-default-theme", "hyva-themes/magento2-theme-module", "klaviyo/magento2-extension"],
+    "notes": "Amasty Shop by Brand requires its Hyvä compat module for storefront work."
+  },
+  "integrations": [],
+  "apis": { "rest": true, "graphql": false, "specs": [] },
+  "testing": {
+    "commands": {
+      "phpcs": "vendor/bin/phpcs --standard=Magento2 --extensions=php,phtml",
+      "phpstan": "vendor/bin/phpstan analyse --level=5 --no-progress",
+      "unit": "vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist",
+      "di_compile": "bin/magento setup:di:compile"
+    },
+    "notes": ["No integration test DB configured.", "vendor/ must be installed (composer install with repo.magento.com keys) before phpunit/phpcs/phpstan can run."]
+  },
+  "ci": { "provider": "github-actions", "files": [".github/workflows/qa.yml", "deploy.php"] },
+  "deployment": { "target": "deployer", "notes": "Releases via Deployer from CI by the release manager. AI never deploys." },
+  "ticketing": { "system": "manual", "key_pattern": "ACME-\\d+", "url": null },
+  "business_rules": [
+    "Loyalty points are computed from the base subtotal excluding tax and shipping.",
+    "Customer group IDs are never hardcoded; they come from configuration."
+  ],
+  "compliance": [],
+  "quality_gates": {
+    "custom": [ { "name": "smoke-loyalty", "command": "php dev/tools/smoke-loyalty.php", "required": true } ]
+  },
+  "extensions": { "review_rules": ["docs/ai/review-rules.md"], "agents": [], "skills": [] }
+}

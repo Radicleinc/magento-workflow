@@ -1,0 +1,7 @@
+{
+  "_comment": "OPTIONAL. Rename to 30-marketplace-allowlist.json to restrict plugin marketplaces to company-approved sources. Note: once set, skills-directory plugins stop loading unless {\"source\": \"skills-dir\"} is listed.",
+  "strictKnownMarketplaces": [
+    { "source": "github", "repo": "Radicleinc/*" },
+    { "source": "skills-dir" }
+  ]
+}

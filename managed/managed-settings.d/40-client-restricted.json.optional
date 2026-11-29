@@ -1,0 +1,6 @@
+{
+  "_comment": "OPTIONAL profile for machines working on clients that forbid external web access from AI tools. Rename to 40-client-restricted.json.",
+  "permissions": {
+    "deny": ["WebFetch", "WebSearch"]
+  }
+}

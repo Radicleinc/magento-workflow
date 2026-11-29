@@ -1,0 +1,50 @@
+{
+  "_comment": "DEFAULT ON for macOS, Linux and WSL2. Do NOT deploy this file to native Windows machines: native Windows cannot run the sandbox, and failIfUnavailable=true makes Claude Code refuse to start there (WSL1 likewise; use WSL2). Linux/WSL2 need bubblewrap and socat (apt-get install bubblewrap socat); macOS needs nothing. The OS sandbox is the real boundary for Bash: shell commands and every process they start cannot read secret files, which permission rules and hooks cannot guarantee (`grep -r`, scripts that open files themselves). excludedCommands (Docker runtimes: Warden, DDEV, docker compose) run UNSANDBOXED and inside the container can still read mounted files such as app/etc/env.php; keep those patterns narrow. File tools (Read/Edit/Grep) are not sandboxed; the managed Read()/Edit() deny rules cover them. Network: only the package registries below are pre-allowed; any other domain prompts on first use. On Linux, localhost inside the sandbox is private, so browser tests against the local store run through the excluded runtime commands.",
+  "sandbox": {
+    "enabled": true,
+    "allowUnsandboxedCommands": false,
+    "failIfUnavailable": true,
+    "filesystem": {
+      "denyRead": [
+        "~/**/app/etc/env.php",
+        "~/**/auth.json",
+        "~/**/.env",
+        "~/**/.env.*",
+        "~/**/*.pem",
+        "~/**/*.key",
+        "~/**/*.p12",
+        "~/**/*.pfx",
+        "~/**/id_rsa*",
+        "~/**/id_ed25519*",
+        "~/**/id_ecdsa*",
+        "~/**/.npmrc",
+        "~/**/.netrc",
+        "~/**/.magento.env.yaml.secret",
+        "~/.ssh",
+        "~/.aws",
+        "~/.magento-cloud",
+        "~/.composer/auth.json",
+        "~/.config/composer/auth.json",
+        "~/.docker/config.json",
+        "~/.kube",
+        "~/.config/gh"
+      ]
+    },
+    "excludedCommands": [
+      "warden env exec *",
+      "ddev exec *",
+      "docker compose exec *"
+    ],
+    "network": {
+      "allowedDomains": [
+        "repo.packagist.org",
+        "packagist.org",
+        "repo.magento.com",
+        "registry.npmjs.org",
+        "github.com",
+        "codeload.github.com",
+        "objects.githubusercontent.com"
+      ]
+    }
+  }
+}

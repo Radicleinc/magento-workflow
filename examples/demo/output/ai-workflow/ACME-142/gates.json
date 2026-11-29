@@ -1,0 +1,125 @@
+{
+  "generated_at": "2026-11-29T14:53:09+0530",
+  "commit": "346845a",
+  "base": "main",
+  "diff_ref": "2fc071bbd8cf79fb2e0d9429672ffa7ef065a86b",
+  "changed_files": [
+    "app/code/Acme/Loyalty/Model/Config.php",
+    "app/code/Acme/Loyalty/Model/PointsCalculator.php",
+    "app/code/Acme/Loyalty/README.md",
+    "app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php",
+    "app/code/Acme/Loyalty/etc/adminhtml/system.xml",
+    "app/code/Acme/Loyalty/etc/config.xml",
+    "dev/tools/smoke-loyalty.php"
+  ],
+  "deleted_files": [],
+  "triggered": [
+    {
+      "gate": "phpcs_magento2",
+      "level": "required",
+      "why": "PHP changed (Magento coding standard)",
+      "files": [
+        "app/code/Acme/Loyalty/Model/Config.php",
+        "app/code/Acme/Loyalty/Model/PointsCalculator.php",
+        "app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php"
+      ]
+    },
+    {
+      "gate": "phpstan",
+      "level": "recommended",
+      "why": "custom PHP changed (static analysis)",
+      "files": [
+        "app/code/Acme/Loyalty/Model/Config.php",
+        "app/code/Acme/Loyalty/Model/PointsCalculator.php",
+        "app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php"
+      ]
+    },
+    {
+      "gate": "unit",
+      "level": "required",
+      "why": "business logic changed",
+      "files": [
+        "app/code/Acme/Loyalty/Model/Config.php",
+        "app/code/Acme/Loyalty/Model/PointsCalculator.php",
+        "app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php"
+      ]
+    },
+    {
+      "gate": "xml_wellformed",
+      "level": "required",
+      "why": "XML changed",
+      "files": [
+        "app/code/Acme/Loyalty/etc/adminhtml/system.xml",
+        "app/code/Acme/Loyalty/etc/config.xml"
+      ]
+    }
+  ],
+  "diff_fingerprint": "a447281597fc6ec68ce0470e6de47ebb387f7e56230e7899e6a828e3cd7d46a2",
+  "overall": "PASS_WITH_GAPS",
+  "results": [
+    {
+      "gate": "php_lint",
+      "status": "PASS",
+      "summary": "4 file(s) OK (host PHP 8.3)",
+      "required": true
+    },
+    {
+      "gate": "xml_wellformed",
+      "status": "PASS",
+      "summary": "2 file(s) well-formed",
+      "required": true,
+      "trigger": "required: XML changed (app/code/Acme/Loyalty/etc/adminhtml/system.xml, app/code/Acme/Loyalty/etc/config.xml)"
+    },
+    {
+      "gate": "secret_scan",
+      "status": "PASS",
+      "summary": "scanned 7 file(s)",
+      "required": true
+    },
+    {
+      "gate": "forbidden_patterns",
+      "status": "PASS",
+      "summary": "scanned 7 file(s)",
+      "required": true
+    },
+    {
+      "gate": "phpcs",
+      "status": "ERROR",
+      "summary": "tool for `vendor/bin/phpcs` not available (run composer install?) [WAIVED until 2026-12-29 by lead@acme.test: magento/magento-coding-standard not installed yet (MAINT-12)]",
+      "required": false,
+      "trigger": "required: PHP changed (Magento coding standard) (app/code/Acme/Loyalty/Model/Config.php, app/code/Acme/Loyalty/Model/PointsCalculator.php, app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php)",
+      "waived": {
+        "gate": "phpcs_magento2",
+        "reason": "magento/magento-coding-standard not installed yet (MAINT-12)",
+        "approved_by": "lead@acme.test",
+        "expires": "2026-12-29"
+      }
+    },
+    {
+      "gate": "phpstan",
+      "status": "ERROR",
+      "summary": "tool for `vendor/bin/phpstan` not available (run composer install?)",
+      "required": false,
+      "trigger": "recommended: custom PHP changed (static analysis) (app/code/Acme/Loyalty/Model/Config.php, app/code/Acme/Loyalty/Model/PointsCalculator.php, app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php)"
+    },
+    {
+      "gate": "unit",
+      "status": "ERROR",
+      "summary": "tool for `vendor/bin/phpunit` not available (run composer install?) [WAIVED until 2026-12-29 by lead@acme.test: phpunit not installed in this environment yet (MAINT-12)]",
+      "required": false,
+      "trigger": "required: business logic changed (app/code/Acme/Loyalty/Model/Config.php, app/code/Acme/Loyalty/Model/PointsCalculator.php, app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php)",
+      "waived": {
+        "gate": "unit",
+        "reason": "phpunit not installed in this environment yet (MAINT-12)",
+        "approved_by": "lead@acme.test",
+        "expires": "2026-12-29"
+      }
+    },
+    {
+      "gate": "custom:smoke-loyalty",
+      "status": "PASS",
+      "summary": "exit 0 in 0s",
+      "required": true
+    }
+  ]
+}
