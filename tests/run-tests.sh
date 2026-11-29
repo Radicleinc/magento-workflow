@@ -142,7 +142,7 @@ t_config_project_checks() {
   new_project "$(jq -c '. + {data_policy: {web_access: "deny", allowed_mcp_servers: ["atlassian"]}}' <<<"$BASE_CONFIG")"
   printf -- '---\nname: magento-architect\ndescription: x\n---\n' >"$P/.claude/agents.tmp"; mkdir -p "$P/.claude/agents"; mv "$P/.claude/agents.tmp" "$P/.claude/agents/magento-architect.md"
   echo '{"mcpServers":{"atlassian":{},"random-saas":{}}}' >"$P/.mcp.json"
-  echo '{"enabledPlugins":{"mage@company-engineering-v1":true}}' >"$P/.claude/settings.json"
+  echo '{"enabledPlugins":{"mage@radicle-engineering":true}}' >"$P/.claude/settings.json"
   local out rc; out="$(sc mage-config.sh validate --json)"; rc=$?
   eq "validate exit" "$rc" 1
   local errs; errs="$(jq -r '[.issues[] | select(.level == "error") | .path + " " + .message] | join("\n")' <<<"$out")"

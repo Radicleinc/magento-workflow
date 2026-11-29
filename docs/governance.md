@@ -74,13 +74,13 @@ Periodic checks (monthly, by Standards group):
 - Check projects' `workflow_version` constraints vs current release; follow up on stragglers.
 
 ## 6. Releasing workflow changes
-- SemVer on `plugins/mage/.claude-plugin/plugin.json`. Branch `release/1.x` is the `company-engineering-v1` channel.
+- SemVer on `plugins/mage/.claude-plugin/plugin.json`. Branch `release/1.x` is the `radicle-engineering` channel.
 - **Every merge to a release branch must bump the version.** Claude Code caches installed plugins per version: during validation,
   `claude plugin update` reported "already at the latest version" and kept the old cached files after the marketplace changed
   without a version bump. CI should fail if plugin files changed but the version did not.
 - **Patch/minor:** new rules, new references, new optional keys, bug fixes → merge to `release/1.x`; projects receive updates on plugin update.
 - **Major:** removing/renaming config keys, changing defaults that tighten in a way that breaks existing project configs, changing artifact formats →
-  new branch `release/2.x` + marketplace name `company-engineering-v2`; projects opt in by editing `.claude/settings.json`; v1 supported for a stated period.
+  new branch `release/2.x` + marketplace name `radicle-engineering-v2`; projects opt in by editing `.claude/settings.json`; v1 supported for a stated period.
 - Before release: `bash tests/run-tests.sh`, `claude plugin validate .`, run `examples/demo/run_demo.sh`, and validate 2–3 real project configs
   (`mage-config.sh validate --project <path>`) to ensure changes don't break existing projects.
 - Every release: CHANGELOG with "Action required by projects" section (usually empty for minor releases).

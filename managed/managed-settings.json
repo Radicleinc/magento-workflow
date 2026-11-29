@@ -72,7 +72,7 @@
     "disableBypassPermissionsMode": "disable"
   },
   "extraKnownMarketplaces": {
-    "company-engineering-v1": {
+    "radicle-engineering": {
       "source": {
         "source": "github",
         "repo": "Radicleinc/magento-workflow",

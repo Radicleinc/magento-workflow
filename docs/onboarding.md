@@ -8,7 +8,7 @@ Goal: a Magento repository adopts the workflow in under an hour, without any cha
 - Claude Code with managed settings installed; `bash` + `jq` ≥ 1.6 + `git` on the host (`bash <plugin>/scripts/check-deps.sh`). No Python/PHP needed on the host.
 
 ## Steps
-1. `claude` in the repo root → `/plugin install mage@company-engineering-v1` (first time only; afterwards `.claude/settings.json` does it).
+1. `claude` in the repo root → `/plugin install mage@radicle-engineering` (first time only; afterwards `.claude/settings.json` does it).
 2. `/mage:onboard --check-only` — review what was detected:
    - Magento edition/version, PHP, frontend (Luma/Hyvä/PWA/headless), services (search/cache/queue/DB), Warden/DDEV/docker/native,
    - custom modules + vendor namespaces, themes, third-party modules,

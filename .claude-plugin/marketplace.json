@@ -1,11 +1,11 @@
 {
-  "name": "company-engineering-v1",
+  "name": "radicle-engineering",
   "owner": {
-    "name": "Engineering Leadership",
-    "email": "engineering-standards@example.com"
+    "name": "Magento Leadership",
+    "email": "magento@radicleinc.com"
   },
   "metadata": {
-    "description": "Company-wide Claude Code plugins. Owned by the Engineering Standards group; changes go through PR review by CODEOWNERS. Major-version channel: this marketplace name tracks the release/1.x branch; a breaking 2.x release ships as company-engineering-v2."
+    "description": "Radicle Claude Code plugins for Magento / Adobe Commerce. Owned by Magento Leadership; changes go through PR review by CODEOWNERS. This marketplace is the 1.x channel and tracks the release/1.x branch; a breaking 2.x release ships as radicle-engineering-v2."
   },
   "plugins": [
     {

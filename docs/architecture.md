@@ -11,7 +11,7 @@
 │   - deny rules for secrets, merges, force-push, Cloud deploys, infra        │
 │   - bypass mode disabled; company marketplace registered                    │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│ Company layer = plugin `mage` from marketplace `company-engineering-v1`     │
+│ Company layer = plugin `mage` from marketplace `radicle-engineering`     │
 │   context/company-core.md  ← injected at SessionStart (Layer A rules)       │
 │   skills/   /mage:spec implement test review pr docs (one per phase)        │
 │             onboard status + magento-standards (knowledge, 13 references)   │
@@ -129,7 +129,7 @@ diff fingerprint, captured diff, reviews, preflight result, PR body; plus `audit
 
 | # | Decision | Trade-off |
 |---|---|---|
-| D1 | Plugin + marketplace per **major version** (`company-engineering-v1`) | Claude Code registers one marketplace per name per user, so different projects can't pin different refs of the same name; major channels keep projects on compatible 1.x updates and allow a side-by-side v2 |
+| D1 | Plugin + marketplace per **major version** (`radicle-engineering` is the 1.x channel; 2.x would be `radicle-engineering-v2`) | Claude Code registers one marketplace per name per user, so different projects can't pin different refs of the same name; major channels keep projects on compatible 1.x updates and allow a side-by-side v2 |
 | D2 | bash + jq for all scripts and hooks; all rules in `lib/mage.jq` | Frontend/HTML developers often have no Python/PHP on the host. bash is everywhere (macOS, Linux, Git Bash, which Claude Code on Windows already uses); jq is one small binary (preinstalled on macOS 15+, `brew`/`apt`/`winget` elsewhere). Pure POSIX shell can't parse the JSON that hooks receive reliably, so jq is the one hard dependency. jq's regex engine supports the lookaheads and word boundaries the guards need, identically on every OS, which plain `grep -E` (BSD vs GNU) does not. Scripts avoid bash 4 features for macOS's bash 3.2. If jq is missing, hooks degrade to "ask" (human confirms) instead of failing open |
 | D11 | Browser testing uses the project's Playwright/Cypress suite as a gate; Claude in Chrome is not a gate | Gate evidence must be repeatable and runnable in CI. Claude in Chrome drives the developer's real Chrome with their sign-ins, so runs aren't reproducible and could act on client admin sessions or data. It suits exploratory QA (a possible optional `/mage:browser-qa` phase later), not pass/fail evidence |
 | D10 | One command per phase; no full-cycle command | Developers review each phase's artifact before continuing. Phase skills are user-only (`disable-model-invocation`), so Claude cannot chain them. `ticket.sh require` enforces order and approval deterministically. Re-running a phase marks later phases `stale` |

@@ -7,7 +7,7 @@ everything that must not depend on AI judgement.
 > Build once at the company level, configure per project, improve centrally without fragmenting the standards.
 
 **Repository:** [github.com/Radicleinc/magento-workflow](https://github.com/Radicleinc/magento-workflow) · marketplace
-`company-engineering-v1` · plugin `mage` · projects install from branch `release/1.x`.
+`radicle-engineering` · plugin `mage` · projects install from branch `release/1.x`.
 
 ## What you get
 - One command per phase, run by the developer after reviewing the previous phase:
@@ -32,7 +32,7 @@ everything that must not depend on AI judgement.
 
 ## Repository layout
 ```
-.claude-plugin/marketplace.json        marketplace "company-engineering-v1"
+.claude-plugin/marketplace.json        marketplace "radicle-engineering"
 plugins/mage/                          the plugin
   .claude-plugin/plugin.json
   context/company-core.md              core rules injected at session start (the company "CLAUDE.md")
@@ -64,7 +64,7 @@ tests/live-guard-check.sh              secret-guard check inside a real Claude C
 ```
 claude
 /plugin marketplace add Radicleinc/magento-workflow      # if not registered by managed settings
-/plugin install mage@company-engineering-v1
+/plugin install mage@radicle-engineering
 /mage:onboard
 ```
 Commit the generated `.claude/settings.json`, `.claude/magento-workflow.json`, `CLAUDE.md`, `.gitignore` changes.
@@ -94,4 +94,4 @@ git. PHP is optional on the host; PHP lint/tests run through the project's exec 
 Check with `bash plugins/mage/scripts/check-deps.sh`.
 
 ## Status
-Version 1.7.0 (see [CHANGELOG.md](CHANGELOG.md)). What was validated and what still needs real-world testing: [docs/validation-report.md](docs/validation-report.md).
+Version 1.7.1 (see [CHANGELOG.md](CHANGELOG.md)). What was validated and what still needs real-world testing: [docs/validation-report.md](docs/validation-report.md).

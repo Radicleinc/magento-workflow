@@ -36,8 +36,8 @@ and what to do when something blocks you. Admins: see [governance.md](governance
    - Linux: `sudo apt-get install jq`.
    - Windows: Claude Code uses Git Bash; run `winget install jqlang.jq`.
 
-   Check with `bash ~/.claude/plugins/cache/company-engineering-v1/mage/<version>/scripts/check-deps.sh`. `/mage:onboard` runs this check for you.
-3. Open the repo and start `claude`. Accept the prompt to install the `mage` plugin, which `.claude/settings.json` requests. To install manually: `/plugin install mage@company-engineering-v1`.
+   Check with `bash ~/.claude/plugins/cache/radicle-engineering/mage/<version>/scripts/check-deps.sh`. `/mage:onboard` runs this check for you.
+3. Open the repo and start `claude`. Accept the prompt to install the `mage` plugin, which `.claude/settings.json` requests. To install manually: `/plugin install mage@radicle-engineering`.
 4. If your environment differs from the team default (for example DDEV instead of Warden, or PHP on the host), copy `.claude/magento-workflow.local.json.example` to `.claude/magento-workflow.local.json`. Only the `runtime` and `developer` keys are allowed in that file.
 5. Run `/mage:status`. The config must validate with 0 errors.
 

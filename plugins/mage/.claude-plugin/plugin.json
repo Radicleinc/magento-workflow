@@ -1,9 +1,10 @@
 {
   "name": "mage",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Company standard AI-assisted Magento 2 / Adobe Commerce development workflow.",
   "author": {
-    "name": "Engineering Standards Group"
+    "name": "Magento Leadership",
+    "email": "magento@radicleinc.com"
   },
   "keywords": [
     "magento",

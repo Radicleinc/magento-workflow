@@ -11,5 +11,5 @@ Company-standard AI-assisted development workflow for Magento 2 and Adobe Commer
 - Scripts (bash + jq): config resolver/validator, risk classifier, quality gates, PR preflight, project discovery,
   ticket workspace, human-only approval.
 
-Setup: enable in a project's `.claude/settings.json` (`"enabledPlugins": {"mage@company-engineering-v1": true}`) and run
+Setup: enable in a project's `.claude/settings.json` (`"enabledPlugins": {"mage@radicle-engineering": true}`) and run
 `/mage:onboard`. Requires bash 3.2+ and jq 1.6+ (`scripts/check-deps.sh`). Full documentation lives in the repository `docs/` folder.

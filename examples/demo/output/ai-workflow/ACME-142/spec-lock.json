@@ -1,8 +1,8 @@
 {
   "ticket": "ACME-142",
-  "spec_sha256": "7f6b8af53e0640e1e20abadf2d3cc96e1990b7e95001aaf46d8fcfae492853df",
-  "locked_at": "2026-11-29T14:53:04+0530",
+  "spec_sha256": "71300344f0da977cfe51b8697c9397c82cd17a5c0eedbd577ed279d8a25d83cd",
+  "locked_at": "2026-11-29T15:12:19+0530",
   "locked_by": "dev@acme.test",
-  "grant_at": "1795944184-82749-25576",
+  "grant_at": "1795945338-31867-10982",
   "risk": "medium"
 }

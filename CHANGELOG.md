@@ -1,7 +1,15 @@
 # Changelog
 
-All notable changes to the `mage` plugin. Versioning: SemVer. Channel `company-engineering-v1` tracks `release/1.x`.
+All notable changes to the `mage` plugin. Versioning: SemVer. Channel (marketplace) `radicle-engineering` tracks `release/1.x`.
 Each entry lists **Action required by projects** (empty for most minor releases).
+
+## 1.7.1 — 2026-11-29
+- **Marketplace renamed** from `company-engineering-v1` to `radicle-engineering` (the 1.x channel; a breaking 2.x would ship as
+  `radicle-engineering-v2`). Owner: Magento Leadership, magento@radicleinc.com. Install with `/plugin install mage@radicle-engineering`.
+
+**Action required by projects and IT:** in `.claude/settings.json` and managed settings, rename the `extraKnownMarketplaces` key and
+`"mage@company-engineering-v1"` in `enabledPlugins` to `radicle-engineering`. Developers who installed the old name:
+`/plugin marketplace remove company-engineering-v1`, then reopen the project (or `/plugin install mage@radicle-engineering`).
 
 ## 1.7.0 — 2026-11-29
 Security hardening from review feedback (managed layer).

@@ -3,19 +3,19 @@
 <!-- mage:state:start - written by ticket.sh; do not edit by hand -->
 | Phase | Status | Updated | Note |
 |---|---|---|---|
-| spec | done | 2026-11-29T14:52:50+0530 | risk=medium |
-| implementation | done | 2026-11-29T14:53:06+0530 | fixed CR-1, CR-2 |
-| testing | done | 2026-11-29T14:53:10+0530 | overall=PASS_WITH_GAPS |
-| review | done | 2026-11-29T14:53:11+0530 | DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open |
-| pr | done | 2026-11-29T14:53:15+0530 | prepared, not created (no remote) |
-| docs | done | 2026-11-29T14:53:17+0530 | module README updated |
+| spec | done | 2026-11-29T15:12:03+0530 | risk=medium |
+| implementation | done | 2026-11-29T15:12:20+0530 | fixed CR-1, CR-2 |
+| testing | done | 2026-11-29T15:12:24+0530 | overall=PASS_WITH_GAPS |
+| review | done | 2026-11-29T15:12:26+0530 | DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open |
+| pr | done | 2026-11-29T15:12:31+0530 | prepared, not created (no remote) |
+| docs | done | 2026-11-29T15:12:32+0530 | module README updated |
 
 **Next:** all phases complete
 <!-- mage:state:end -->
 
 - Source: manual (Jira not connected in demo)
 - Base branch: `main`
-- Created: 2026-11-29T14:52:47+0530 with mage 1.7.0
+- Created: 2026-11-29T15:12:00+0530 with mage 1.7.1
 
 > This file is the ticket's source of truth. Commit it with the branch. Any developer or session resumes from here:
 > read the state table, the decisions and the plan, then run the **Next** command.
@@ -190,20 +190,20 @@ Scenario: Settings are store-scoped                       # AC6 - manual only
 
 ## Progress log
 <!-- Appended by ticket.sh on every phase change. Keep this section last. -->
-- 2026-11-29T14:52:48+0530 spec: in_progress
-- 2026-11-29T14:52:50+0530 spec: done - risk=medium
-- 2026-11-29T14:52:52+0530 implementation: in_progress
-- 2026-11-29T14:52:55+0530 implementation: done - 5 files
-- 2026-11-29T14:52:56+0530 testing: in_progress
-- 2026-11-29T14:53:01+0530 testing: done - overall=PASS_WITH_GAPS (phpunit/phpcs waived, phpstan not installed)
-- 2026-11-29T14:53:02+0530 review: in_progress
-- 2026-11-29T14:53:03+0530 review: done - DR: 2 high open; CR: 1 high, 2 medium open
-- 2026-11-29T14:53:05+0530 implementation: in_progress
-- 2026-11-29T14:53:06+0530 implementation: done - fixed CR-1, CR-2
-- 2026-11-29T14:53:07+0530 testing: in_progress
-- 2026-11-29T14:53:10+0530 testing: done - overall=PASS_WITH_GAPS
-- 2026-11-29T14:53:11+0530 review: in_progress
-- 2026-11-29T14:53:11+0530 review: done - DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open
-- 2026-11-29T14:53:13+0530 pr: in_progress
-- 2026-11-29T14:53:15+0530 pr: done - prepared, not created (no remote)
-- 2026-11-29T14:53:17+0530 docs: done - module README updated
+- 2026-11-29T15:12:00+0530 spec: in_progress
+- 2026-11-29T15:12:03+0530 spec: done - risk=medium
+- 2026-11-29T15:12:05+0530 implementation: in_progress
+- 2026-11-29T15:12:08+0530 implementation: done - 5 files
+- 2026-11-29T15:12:10+0530 testing: in_progress
+- 2026-11-29T15:12:15+0530 testing: done - overall=PASS_WITH_GAPS (phpunit/phpcs waived, phpstan not installed)
+- 2026-11-29T15:12:16+0530 review: in_progress
+- 2026-11-29T15:12:17+0530 review: done - DR: 2 high open; CR: 1 high, 2 medium open
+- 2026-11-29T15:12:19+0530 implementation: in_progress
+- 2026-11-29T15:12:20+0530 implementation: done - fixed CR-1, CR-2
+- 2026-11-29T15:12:22+0530 testing: in_progress
+- 2026-11-29T15:12:24+0530 testing: done - overall=PASS_WITH_GAPS
+- 2026-11-29T15:12:25+0530 review: in_progress
+- 2026-11-29T15:12:26+0530 review: done - DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open
+- 2026-11-29T15:12:28+0530 pr: in_progress
+- 2026-11-29T15:12:31+0530 pr: done - prepared, not created (no remote)
+- 2026-11-29T15:12:32+0530 docs: done - module README updated

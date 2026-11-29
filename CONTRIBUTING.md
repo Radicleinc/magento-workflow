@@ -4,7 +4,7 @@
 2. Branch from `release/1.x` (or `main` for the next major).
 3. Every behavioural change to hooks/scripts needs a test in `tests/run-tests.sh` (e.g. a new `BASH_CASES` row).
 4. Standards changes (`skills/magento-standards/references/*`): cite the Magento/Adobe source or the incident that motivated it; keep files dense.
-5. Keep always-on context small: skill/agent descriptions are loaded in every session (`claude plugin details mage@company-engineering-v1`).
+5. Keep always-on context small: skill/agent descriptions are loaded in every session (`claude plugin details mage@radicle-engineering`).
 6. Bump `plugins/mage/.claude-plugin/plugin.json` version and add a CHANGELOG entry with "Action required by projects".
 7. CI must pass (manifest validation, tests, demo). CODEOWNERS approval required; security approval for `managed/`, `hooks.sh`, `config/`.
 
