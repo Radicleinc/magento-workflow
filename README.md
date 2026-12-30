@@ -105,6 +105,7 @@ examples/demo/run_demo.sh              # end-to-end lifecycle on the sample proj
 ```
 Requirements on developer machines: Claude Code 2.1+, **bash 3.2+ and jq 1.6+** (no Python, Node or PHP runtime needed),
 git. PHP is optional on the host; PHP lint/tests run through the project's exec prefix (Warden/DDEV/Docker).
+The GitHub CLI (`gh`) is optional and only used on GitHub remotes (draft PR, reading issues); the workflow never installs tools.
 Check with `bash plugins/mage/scripts/check-deps.sh`.
 
 ## Status

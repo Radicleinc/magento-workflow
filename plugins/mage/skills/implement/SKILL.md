@@ -15,7 +15,9 @@ Arguments: `$ARGUMENTS`. Run **this phase only**.
 - Read `specs/$0.md`: section 3 (decisions), section 4 (the plan; ticked steps are already done) and the Progress log.
 - `bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh require implementation`. This checks that the developer typed this command and that the spec phase is done. If it fails, show the message and stop. Do not attempt edits; the hooks would block them anyway.
 - Confirm you are on a feature branch, not a protected one. If you are on a protected branch, propose a name per `git.branch_pattern` and create it once the developer agrees. (`/mage:spec` normally created it.)
-- If there are unrelated uncommitted changes, ask before continuing.
+- Unrelated uncommitted files in the working tree are fine: leave them alone (do not stash, revert or tidy them). The gates and
+  reviewers only look at the files of this ticket and list the others as "local files not part of this change". Ask only when one
+  of them is a file the plan is about to edit.
 - `bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh stage implementation in_progress`. The developer running this command is their
   approval of the spec: this call records the spec lock (`.ai-workflow/$0/spec-lock.json`, the SHA of the spec's requirement,
   analysis, decisions and plan). From now on, any change to those sections stops the flow: code edits are blocked and

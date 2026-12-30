@@ -53,7 +53,9 @@ def enums: {
   "ticketing.system": ["jira","github","gitlab","azure-devops","linear","manual"],
   "review.security_review": ["always","on_risk"],
   "data_policy.web_access": ["allow","ask","deny"],
-  "git.commit_convention": ["conventional","ticket-prefix","free"]
+  "git.commit_convention": ["conventional","ticket-prefix","free"],
+  "workflow.change_set": ["ticket","worktree"],
+  "spec.detail": ["auto","full"]
 };
 
 def check_layer($layer; $src):

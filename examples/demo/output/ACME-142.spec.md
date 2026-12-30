@@ -3,23 +3,27 @@
 <!-- mage:state:start - written by ticket.sh; do not edit by hand -->
 | Phase | Status | Updated | Note |
 |---|---|---|---|
-| spec | done | 2026-12-30T14:47:46+0530 | risk=medium |
-| implementation | done | 2026-12-30T14:48:04+0530 | fixed CR-1, CR-2 |
-| testing | done | 2026-12-30T14:48:09+0530 | overall=PASS_WITH_GAPS |
-| review | done | 2026-12-30T14:48:11+0530 | DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open |
-| verify | skipped | 2026-12-30T14:48:01+0530 | nothing was deferred to after review |
-| pr | done | 2026-12-30T14:48:17+0530 | prepared, not created (no remote) |
-| docs | done | 2026-12-30T14:48:18+0530 | module README updated |
+| spec | done | 2026-12-30T23:24:56+0530 | risk=medium |
+| implementation | done | 2026-12-30T23:25:16+0530 | fixed CR-1, CR-2 |
+| testing | done | 2026-12-30T23:25:21+0530 | overall=PASS_WITH_GAPS |
+| review | done | 2026-12-30T23:25:24+0530 | DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open |
+| verify | skipped | 2026-12-30T23:25:12+0530 | nothing was deferred to after review |
+| pr | done | 2026-12-30T23:25:29+0530 | prepared, not created (no remote) |
+| docs | done | 2026-12-30T23:25:31+0530 | module README updated |
 
 **Next:** all phases complete
 <!-- mage:state:end -->
 
 - Source: manual (Jira not connected in demo)
 - Base branch: `main`
-- Created: 2026-12-30T14:47:43+0530 with mage 1.8.0
+- Created: 2026-12-30T23:24:54+0530 with mage 1.9.0
 
-> This file is the ticket's source of truth. Commit it with the branch. Any developer or session resumes from here:
-> read the state table, the decisions and the plan, then run the **Next** command.
+> This file is the ticket's source of truth. Any developer or session resumes from here: read the state table, the decisions
+> and the plan, then run the **Next** command. It is committed with the branch unless the project sets `spec.commit` to false.
+
+<!-- Spec size: a small, low-risk ticket gets a short spec. Keep the requirement, the acceptance criteria, one affected-areas
+     table, the decisions and a plan with: Risk level, Approach, Files likely to change, Implementation steps, Test plan,
+     Out of scope and one "Notes" list. Delete every other heading; never leave a heading with only "None" under it. -->
 
 ## 1. Requirement
 Customers whose customer group is configured as "VIP" earn loyalty points multiplied by a configurable factor
@@ -191,20 +195,20 @@ Scenario: Settings are store-scoped                       # AC6 - manual only
 
 ## Progress log
 <!-- Appended by ticket.sh on every phase change. Keep this section last. -->
-- 2026-12-30T14:47:43+0530 spec: in_progress
-- 2026-12-30T14:47:46+0530 spec: done - risk=medium
-- 2026-12-30T14:47:48+0530 implementation: in_progress
-- 2026-12-30T14:47:51+0530 implementation: done - 5 files
-- 2026-12-30T14:47:53+0530 testing: in_progress
-- 2026-12-30T14:47:59+0530 testing: done - overall=PASS_WITH_GAPS (phpunit/phpcs waived, phpstan not installed)
-- 2026-12-30T14:48:00+0530 review: in_progress
-- 2026-12-30T14:48:01+0530 review: done - DR: 2 high open; CR: 1 high, 2 medium open
-- 2026-12-30T14:48:03+0530 implementation: in_progress
-- 2026-12-30T14:48:04+0530 implementation: done - fixed CR-1, CR-2
-- 2026-12-30T14:48:06+0530 testing: in_progress
-- 2026-12-30T14:48:09+0530 testing: done - overall=PASS_WITH_GAPS
-- 2026-12-30T14:48:10+0530 review: in_progress
-- 2026-12-30T14:48:11+0530 review: done - DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open
-- 2026-12-30T14:48:13+0530 pr: in_progress
-- 2026-12-30T14:48:17+0530 pr: done - prepared, not created (no remote)
-- 2026-12-30T14:48:18+0530 docs: done - module README updated
+- 2026-12-30T23:24:54+0530 spec: in_progress
+- 2026-12-30T23:24:56+0530 spec: done - risk=medium
+- 2026-12-30T23:24:58+0530 implementation: in_progress
+- 2026-12-30T23:25:02+0530 implementation: done - 5 files
+- 2026-12-30T23:25:04+0530 testing: in_progress
+- 2026-12-30T23:25:10+0530 testing: done - overall=PASS_WITH_GAPS (phpunit/phpcs waived, phpstan not installed)
+- 2026-12-30T23:25:11+0530 review: in_progress
+- 2026-12-30T23:25:12+0530 review: done - DR: 2 high open; CR: 1 high, 2 medium open
+- 2026-12-30T23:25:15+0530 implementation: in_progress
+- 2026-12-30T23:25:16+0530 implementation: done - fixed CR-1, CR-2
+- 2026-12-30T23:25:18+0530 testing: in_progress
+- 2026-12-30T23:25:21+0530 testing: done - overall=PASS_WITH_GAPS
+- 2026-12-30T23:25:22+0530 review: in_progress
+- 2026-12-30T23:25:24+0530 review: done - DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open
+- 2026-12-30T23:25:26+0530 pr: in_progress
+- 2026-12-30T23:25:29+0530 pr: done - prepared, not created (no remote)
+- 2026-12-30T23:25:31+0530 docs: done - module README updated

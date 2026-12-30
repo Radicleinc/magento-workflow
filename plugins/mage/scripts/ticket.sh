@@ -37,6 +37,7 @@ PHASES="spec implementation testing review verify pr docs"
 CMD="${1:-}"; shift || true
 PROJ="$(mage_project_dir)"
 EFF="$(mage_eff "$PROJ")"
+mage_scope_init "$EFF"
 ADIR="$(mage_audit_dir "$PROJ" "$EFF")"
 ADN="$(mage_audit_dir_name "$EFF")"
 SDN="$(mage_spec_dir_name "$EFF")"
@@ -83,6 +84,30 @@ stages() { if [ -f "$SPEC" ]; then mage_jq -R -s -c 'include "mage"; spec_stages
 phase_status() { jq -r --arg p "$1" '.[$p].status // "pending"' <<<"$(stages)"; }
 phase_enabled() { [ "$(mage_get "$EFF" "stages.$1.enabled")" != "false" ]; }
 
+# spec.commit (default true): the spec is committed with the branch; false keeps it on the developer's machine
+spec_committed() { [ "$(mage_get "$EFF" spec.commit)" != "false" ]; }
+# Every phase change rewrites the state table in the spec. Once the branch has commits of its own, say when the spec in the
+# working tree is ahead of the committed one, and what to do about it. Prints nothing when there is nothing to do.
+spec_dirty_note() {
+  spec_committed || return 0
+  [ -f "$SPEC" ] || return 0
+  local rel="$SDN/$TICKET.md" pr
+  [ -n "$(git -C "$PROJ" status --porcelain -- "$rel" 2>/dev/null)" ] || return 0
+  if [ "${1:-}" = now ]; then   # printed when pr/docs is marked: the phase's commit comes next
+    echo "spec not committed: $rel now holds this phase's final state. Include it in this phase's commit (git add $rel), so nothing is left modified."
+    return 0
+  fi
+  pr="$(phase_status pr)"
+  if git -C "$PROJ" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
+    case "$pr" in
+      done) echo "spec not committed: $rel has changes that are not committed (state table or progress log). Commit it before you push: /mage:docs $TICKET does it in its commit, or: git add $rel && git commit -m \"docs($TICKET): spec state\"" ;;
+      *) echo "spec not committed: $rel has uncommitted changes. That is expected until /mage:pr $TICKET, which commits it with the code." ;;
+    esac
+  elif [ "$pr" = "done" ]; then
+    echo "spec not committed: $rel is not in git yet. Commit it with the change before you push (spec.commit is true)."
+  fi
+}
+
 write_spec() { # stages-json [log-line]  - re-render the state block (and append to the progress log)
   mage_jq -R -s -j --arg t "$TICKET" --argjson st "$1" --argjson eff "$EFF" --arg log "${2:-}" \
     'include "mage"; spec_with_state(render_state($t; $st; $eff)) | if $log != "" then spec_append_log($log) else . end' \
@@ -115,7 +140,18 @@ case "$CMD" in
       GI="$PROJ/.gitignore"
       grep -qxF "$ADN/" "$GI" 2>/dev/null || grep -qxF "$ADN" "$GI" 2>/dev/null || printf '\n# AI workflow artifacts (local audit trail)\n%s/\n' "$ADN" >>"$GI"
     fi
-    echo "Active ticket: $T"; echo "Spec (source of truth, commit it): $SDN/$T.md"; echo "Local evidence: $ADN/$T/" ;;
+    if spec_committed; then echo "Active ticket: $T"; echo "Spec (source of truth, commit it): $SDN/$T.md"
+    else
+      # spec.commit = false: keep the spec out of "git status" on this machine without touching the project's .gitignore
+      EX="$(git -C "$PROJ" rev-parse --git-path info/exclude 2>/dev/null)"
+      if [ -n "$EX" ]; then
+        case "$EX" in /*) ;; *) EX="$PROJ/$EX" ;; esac
+        mkdir -p "$(dirname "$EX")" 2>/dev/null
+        grep -qxF "$SDN/" "$EX" 2>/dev/null || printf '%s/\n' "$SDN" >>"$EX" 2>/dev/null
+      fi
+      echo "Active ticket: $T"; echo "Spec (source of truth, local only: spec.commit is false): $SDN/$T.md"
+    fi
+    echo "Local evidence: $ADN/$T/" ;;
 
   status)
     if [ -n "${1:-}" ]; then set_ticket "$1"; else need_ticket; fi
@@ -140,6 +176,7 @@ case "$CMD" in
     else
       echo "  (not the active ticket on this machine; any phase command for $TICKET makes it active)"
     fi
+    spec_dirty_note | sed 's#^#  #'
     if [ -n "$NEXT" ]; then echo "  next: /mage:$(next_cmd "$NEXT") $TICKET"; else echo "  next: all phases complete"; fi ;;
 
   require)
@@ -232,24 +269,34 @@ case "$CMD" in
     write_spec "$NEW" "$LINE"
     # a finished phase consumes the grant: the next phase needs its own typed command
     case "$ST" in done|failed|skipped) rm -f "$GRANT_FILE" ;; esac
-    echo "$TICKET: $PH -> $ST" ;;
+    echo "$TICKET: $PH -> $ST"
+    case "$PH:$ST" in pr:done|docs:done|docs:skipped) spec_dirty_note now ;; esac ;;
 
   capture-diff)
     need_ticket
     grant_check review "$TICKET"
     BASE=""; [ "${1:-}" = "--base" ] && BASE="${2:-}"
     BASE="$(mage_base_branch "$PROJ" "$EFF" "$BASE")"
-    git -C "$PROJ" add --intent-to-add --all -- . ":(exclude)$ADN" ":(exclude)$SDN" >/dev/null 2>&1
     REF="$(git -C "$PROJ" merge-base "$BASE" HEAD 2>/dev/null)" || REF=""
     [ -z "$REF" ] && REF="HEAD"
-    git -C "$PROJ" diff "$REF" -- . ":(exclude)$ADN" ":(exclude)$SDN" >"$TDIR/diff.patch"
-    git -C "$PROJ" diff --name-status "$REF" -- . ":(exclude)$ADN" ":(exclude)$SDN" >"$TDIR/changed-files.txt"
+    # only the files of this change are captured; unrelated working-tree files are listed apart and never reviewed
+    CF=()
+    while IFS= read -r f; do [ -n "$f" ] && CF+=("$f"); done < <({ mage_changed_files "$PROJ" "$BASE" "$ADN" "$SDN"; mage_deleted_files "$PROJ" "$BASE" "$ADN" "$SDN"; } | sort -u)
+    : >"$TDIR/diff.patch"; : >"$TDIR/changed-files.txt"
+    if [ ${#CF[@]} -gt 0 ]; then
+      git -C "$PROJ" add --intent-to-add -- "${CF[@]}" >/dev/null 2>&1
+      git -C "$PROJ" diff "$REF" -- "${CF[@]}" >"$TDIR/diff.patch"
+      git -C "$PROJ" diff --name-status "$REF" -- "${CF[@]}" >"$TDIR/changed-files.txt"
+    fi
+    mage_local_only_files "$PROJ" "$BASE" "$ADN" "$SDN" >"$TDIR/local-only-files.txt"
     N="$(grep -c . "$TDIR/changed-files.txt" || true)"
     # scope check input for the diff-reviewer: changed files the spec's plan does not list
     FILES_J="$(awk '{print $NF}' "$TDIR/changed-files.txt" | jq -R . | jq -s -c 'map(select(length > 0))')"
     mage_jq -n -r --argjson f "$FILES_J" --rawfile s "$SPEC" 'include "mage"; unplanned_files($f; $s)[]' >"$TDIR/unplanned-files.txt"
     U="$(grep -c . "$TDIR/unplanned-files.txt" || true)"
-    echo "Captured diff against ${REF:0:12} ($BASE): $N file(s) -> $ADN/$TICKET/diff.patch; $U not listed in the spec's plan -> unplanned-files.txt" ;;
+    echo "Captured diff against ${REF:0:12} ($BASE): $N file(s) -> $ADN/$TICKET/diff.patch; $U not listed in the spec's plan -> unplanned-files.txt"
+    L="$(grep -c . "$TDIR/local-only-files.txt" || true)"
+    [ "$L" = 0 ] || echo "info: $L local file(s) are not part of this change and are not reviewed -> $ADN/$TICKET/local-only-files.txt" ;;
 
   timing)
     if [ -n "${1:-}" ]; then set_ticket "$1"; else need_ticket; fi

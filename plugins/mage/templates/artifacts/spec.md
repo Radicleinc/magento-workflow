@@ -7,8 +7,12 @@
 - Base branch: `{{BASE}}`
 - Created: {{CREATED}} with mage {{VERSION}}
 
-> This file is the ticket's source of truth. Commit it with the branch. Any developer or session resumes from here:
-> read the state table, the decisions and the plan, then run the **Next** command.
+> This file is the ticket's source of truth. Any developer or session resumes from here: read the state table, the decisions
+> and the plan, then run the **Next** command. It is committed with the branch unless the project sets `spec.commit` to false.
+
+<!-- Spec size: a small, low-risk ticket gets a short spec. Keep the requirement, the acceptance criteria, one affected-areas
+     table, the decisions and a plan with: Risk level, Approach, Files likely to change, Implementation steps, Test plan,
+     Out of scope and one "Notes" list. Delete every other heading; never leave a heading with only "None" under it. -->
 
 ## 1. Requirement
 {Restate the requirement in 2–5 plain sentences: what changes, for which user (shopper, admin, integration), and why.}

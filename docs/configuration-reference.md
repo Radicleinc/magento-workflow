@@ -23,7 +23,10 @@ Tools: `mage-config.sh resolve | validate [--json] | summary | get <dotted.path>
 | `ci.*`, `deployment.*`, `ticketing.*` | delivery context | `ticketing.system` enum |
 | `business_rules[]`, `compliance[]` | injected into session summary / reviews | free |
 | `stages.<spec|implementation|pr|docs>.enabled` | toggle optional stages | free |
-| `spec.dir` | folder for per-ticket spec files (`<dir>/<KEY>.md`, committed; default `specs`) | free |
+| `spec.dir` | folder for per-ticket spec files (`<dir>/<KEY>.md`; default `specs`) | free |
+| `spec.commit` | `true` (default): `/mage:pr` commits the spec with the change. `false`: the spec stays on the developer's machine and its content goes into the PR description | free |
+| `spec.detail` | `auto` (default): short spec for a small, low-risk ticket, full template otherwise. `full`: always the full template | free |
+| `workflow.change_set` | which working-tree files belong to a ticket. `ticket` (default): committed or staged files, files in the spec's plan, files a workflow session wrote for the ticket, and files in the same module or theme; the rest is reported as local only and never checked. `worktree`: every changed and untracked file | free |
 | `stages.testing.enabled`, `stages.review.enabled`, `stages.verify.enabled` | always true (verify is skipped by the workflow when nothing was deferred to it) | **locked** |
 | `workflow.enforce_phase_commands` | phases run only from typed `/mage:` commands (phase grant) | **locked** (true) |
 | `workflow.test_paths[]` | test-file globs, writable in `/mage:implement`, `/mage:test` and `/mage:verify` | **superset** |

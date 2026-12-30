@@ -62,6 +62,8 @@
   "workflow": {
     "_note": "Phases run only from commands the developer types (/mage:spec, /mage:implement, ...): a UserPromptExpansion hook writes a phase grant that ticket.sh and the file/bash guards require. Running /mage:implement is the developer's approval of the spec; it records a spec lock, and every later phase stops if the spec changed after that. Testing is split around the review: /mage:test runs the fast checks before it, /mage:verify runs the slow ones once after it.",
     "enforce_phase_commands": true,
+    "_change_set_note": "Which working-tree files belong to a ticket's change. \"ticket\" (default): files committed on the branch or staged, files the spec's plan lists, files a workflow session wrote for the ticket (audit log), and other files in the same module or theme. Anything else in the working tree (a local app/etc/config.php edit, generated theme files, scratch files) is reported as local only: not checked, not reviewed, not blocking. \"worktree\": every changed and untracked file counts.",
+    "change_set": "ticket",
     "test_paths": [
       "**/Test/**",
       "dev/tests/**",
@@ -339,7 +341,10 @@
     "skip_for_trivial": true
   },
   "spec": {
-    "dir": "specs"
+    "_note": "commit: true = the spec is committed with the branch (another developer or machine resumes from it; it travels with the PR). false = the spec stays on the developer's machine and its content goes into the PR description. detail: \"auto\" = a short spec for a small, low-risk ticket and the full template otherwise; \"full\" = always the full template.",
+    "dir": "specs",
+    "commit": true,
+    "detail": "auto"
   },
   "extensions": {
     "_phase_skills_note": "Project skills run inside a company phase, before it is marked done: {\"test\": [\"acme-erp-check\"]}. Phases: spec, implement, test, review, pr, docs. They add steps; they never replace company steps or checks.",

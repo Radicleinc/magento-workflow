@@ -1075,6 +1075,13 @@ split_project() { # [config]
   printf '#!/bin/sh\nd="$(cd "$(dirname "$0")/.." && pwd)"\necho "$*" >>"$d/.ai-workflow/rec.log"\necho "ran $*"\n[ ! -f "$d/.ai-workflow/fail-$1" ]\n' >"$P/bin/rec"; chmod +x "$P/bin/rec"
   printf '<?php\n// AC2\nclass PointsDbTest {}\n' >"$P/app/code/Acme/Loyalty/Test/Integration/PointsDbTest.php"
 }
+# wrote FILE... - the audit record the PostToolUse hook writes when a workflow session creates or edits a file for the ticket
+wrote() {
+  local f
+  for f in "$@"; do
+    jq -n -c --arg t "$(cur_ticket)" --arg f "$f" '{ts: "2026-01-01T00:00:00+0000", event: "PostToolUse", agent: "main", tool: "Write", ticket: $t, target: $f}' >>"$P/.ai-workflow/audit.jsonl"
+  done
+}
 runs() { if [ -f "$P/.ai-workflow/rec.log" ]; then grep -c "^$1" "$P/.ai-workflow/rec.log" || true; else echo 0; fi; }
 gsum() { jq -r --arg g "$2" '.results[] | select(.gate == $g) | .summary' <<<"$1"; }
 
@@ -1094,7 +1101,7 @@ t_tiers_scope_cache() {
   split_project; touch_calc
   echo '<config/>' >"$P/app/code/Acme/Loyalty/etc/di.xml"
   mkdir -p "$P/app/code/Acme/Loyalty/Model/ResourceModel"; printf '<?php\n' >"$P/app/code/Acme/Loyalty/Model/ResourceModel/Points.php"
-  echo "test('AC3: points in mini-cart', async () => {});" >"$P/tests/e2e/loyalty.spec.ts"
+  echo "test('AC3: points in mini-cart', async () => {});" >"$P/tests/e2e/loyalty.spec.ts"; wrote tests/e2e/loyalty.spec.ts
   rep="$(sc run-gates.sh --base main --json --tier fast)"; rc=$?
   eq "fast tier exit" "$rc" 0
   eq "fast tier label" "$(jq -r .tier <<<"$rep")" fast
@@ -1146,6 +1153,13 @@ t_tiers_scope_cache() {
   sc run-gates.sh --base main --tier fast --no-evidence >/dev/null
   cmp -s "$P/.ai-workflow/g.before" "$P/.ai-workflow/ACME-300/gates.json" && ok || bad "--no-evidence must not rewrite gates.json"
 
+  # a command that cds into the browser test folder gets paths relative to that folder, not "../../tests/e2e/..."
+  split_project "$(jq -c '.testing.commands.frontend = "cd tests/e2e && ../../bin/rec frontend {tests}"' <<<"$SPLIT_CONFIG")"
+  mkdir -p "$P/tests/e2e/checkout"; echo "test('AC1: a', async () => {});" >"$P/tests/e2e/checkout/pay.spec.ts"; wrote tests/e2e/checkout/pay.spec.ts
+  rep="$(sc run-gates.sh --base main --json)"
+  eq "frontend ran from its folder" "$(gstatus "$rep" frontend)" PASS
+  eq "spec path is relative to the cd folder" "$(grep '^frontend' "$P/.ai-workflow/rec.log")" "frontend checkout/pay.spec.ts"
+
   # scope full: the whole suite, as configured; budgets: a gate over its limit is ERROR, not a pass
   split_project "$(jq -c '.quality_gates.scope = {unit: "full", integration: "full"}' <<<"$SPLIT_CONFIG")"; touch_calc
   rep="$(sc run-gates.sh --base main --json --include integration)"
@@ -1173,7 +1187,7 @@ t_verify_phase() {
   command -v php >/dev/null 2>&1 || { skip "php not installed"; return; }
   local out r T=ACME-300
   split_project; touch_calc
-  echo "test('AC2: points in mini-cart', async () => {});" >"$P/tests/e2e/loyalty.spec.ts"
+  echo "test('AC2: points in mini-cart', async () => {});" >"$P/tests/e2e/loyalty.spec.ts"; wrote tests/e2e/loyalty.spec.ts
   spec_ac $T "AC2: Shopper sees the points in the mini-cart."
   in_p git add specs; in_p git commit -qm "docs: AC2"
   sc ticket.sh stage spec done >/dev/null; sc ticket.sh stage implementation in_progress >/dev/null; sc ticket.sh stage implementation done >/dev/null
@@ -1303,6 +1317,138 @@ t_managed_floor() {
   has "governance: Windows skips it" "$(cat "$REPO/docs/governance.md")" "native Windows: do not deploy"
 }
 
+# ============================================================================ change set, spec commit, PR tool (1.9)
+# A developer's working tree holds files that are not part of the ticket. They must not fail a gate, raise the risk, reach the
+# reviewers or make evidence stale; they are listed as "local only".
+t_change_set() {
+  command -v php >/dev/null 2>&1 || { skip "php not installed"; return; }
+  local rep rep2 r out T=ACME-300
+  gates_project
+  mkdir -p "$P/app/etc" "$P/scratch"
+  touch_calc                                                              # the planned file
+  printf '<?php\nreturn ["modules" => ["Local_Only" => 1]];\n' >"$P/app/etc/config.php"   # tracked, edited locally, high-risk path
+  printf '<?php\nthis is not php(\n' >"$P/scratch/notes.php"               # untracked, would fail the lint
+  printf '<?php\nclass LocalHelper {}\n' >"$P/app/code/Acme/Loyalty/Model/LocalHelper.php"  # untracked, same module as the plan
+  rep="$(sc run-gates.sh --base main --json)"
+  eq "local syntax error does not fail the gates" "$(gstatus "$rep" php_lint)" PASS
+  eq "planned file is checked" "$(jq -r '.changed_files | index("app/code/Acme/Loyalty/Model/PointsCalculator.php") != null' <<<"$rep")" true
+  eq "same-module file is part of the change" "$(jq -r '.changed_files | index("app/code/Acme/Loyalty/Model/LocalHelper.php") != null' <<<"$rep")" true
+  eq "local files are left out" "$(jq -c '.local_only' <<<"$rep")" '["app/etc/config.php","scratch/notes.php"]'
+  eq "local files are not changed files" "$(jq -r '[.changed_files[] | select(. == "scratch/notes.php" or . == "app/etc/config.php")] | length' <<<"$rep")" 0
+  has "evidence names the local files" "$(cat "$P/.ai-workflow/$T/test-results.md")" "Local files not part of this change (2"
+  has "gate output names the local files" "$(sc run-gates.sh --base main)" "2 local file(s) are not part of this change"
+  eq "local config.php does not raise the risk" "$(sc classify-risk.sh diff --base main --json | jq -r .risk)" low
+  # editing a local file does not make the evidence stale
+  echo '// more' >>"$P/scratch/notes.php"
+  rep2="$(sc run-gates.sh --base main --json)"
+  eq "fingerprint ignores local files" "$(jq -r .diff_fingerprint <<<"$rep2")" "$(jq -r .diff_fingerprint <<<"$rep")"
+  # the review capture holds only the change; nothing else is marked intent-to-add
+  out="$(sc ticket.sh capture-diff --base main)"
+  has "capture reports local files" "$out" "2 local file(s) are not part of this change"
+  hasnt "diff has no local file" "$(cat "$P/.ai-workflow/$T/diff.patch")" "scratch/notes.php"
+  hasnt "diff has no local config" "$(cat "$P/.ai-workflow/$T/diff.patch")" "Local_Only"
+  has "diff has the new module file" "$(cat "$P/.ai-workflow/$T/diff.patch")" "LocalHelper"
+  eq "local-only list" "$(tr '\n' ' ' <"$P/.ai-workflow/$T/local-only-files.txt")" "app/etc/config.php scratch/notes.php "
+  hasnt "unplanned list has no local file" "$(cat "$P/.ai-workflow/$T/unplanned-files.txt")" "scratch"
+  eq "local file stays untracked" "$(in_p git ls-files scratch | wc -l | tr -d ' ')" 0
+  r="$(sc pr-preflight.sh --base main --json)"
+  has "preflight lists local files as info" "$(jq -c .info <<<"$r")" "Local files not part of this change"
+  hasnt "preflight: local config is no blocker" "$(jq -c .blockers <<<"$r")" "config.php"
+  eq "preflight json local_only" "$(jq -r '.local_only | length' <<<"$r")" 2
+  # a file a workflow session wrote for the ticket is part of the change
+  wrote scratch/notes.php
+  rep="$(sc run-gates.sh --base main --json)"
+  eq "session-written file is checked" "$(gstatus "$rep" php_lint)" FAIL
+  eq "only config.php is local now" "$(jq -c .local_only <<<"$rep")" '["app/etc/config.php"]'
+  # staging is the developer's way to include a hand-made change
+  : >"$P/.ai-workflow/audit.jsonl"
+  eq "without the record it is local again" "$(sc run-gates.sh --base main --json | jq -r '.local_only | length')" 2
+  in_p git add app/etc/config.php
+  rep="$(sc run-gates.sh --base main --json)"
+  eq "staged file is part of the change" "$(jq -r '.changed_files | index("app/etc/config.php") != null' <<<"$rep")" true
+  eq "staged config.php raises the risk" "$(sc classify-risk.sh diff --base main --json | jq -r .risk)" high
+  in_p git reset -q app/etc/config.php
+  # another ticket's audit records do not count
+  jq -n -c '{tool: "Write", ticket: "OTHER-1", target: "scratch/notes.php"}' >>"$P/.ai-workflow/audit.jsonl"
+  eq "other ticket's record is ignored" "$(sc run-gates.sh --base main --json | jq -r '.local_only | length')" 2
+  # workflow.change_set = worktree: everything counts, as before 1.9
+  jq '.workflow.change_set = "worktree"' "$P/.claude/magento-workflow.json" >"$P/c.json" && mv "$P/c.json" "$P/.claude/magento-workflow.json"
+  rep="$(sc run-gates.sh --base main --json)"
+  eq "worktree mode: no local-only files" "$(jq -r '.local_only | length' <<<"$rep")" 0
+  eq "worktree mode: local syntax error fails" "$(gstatus "$rep" php_lint)" FAIL
+  has "change_set enum is validated" "$(err_paths "$(resolve '{"workflow": {"change_set": "all"}}' null)")" "workflow.change_set"
+  # no plan and no audit record: nothing to judge by, every file counts
+  new_project; in_p git switch -q -c feature/ACME-9-x; sc ticket.sh start ACME-9 >/dev/null
+  mkdir -p "$P/scratch"; printf '<?php\n' >"$P/scratch/a.php"
+  eq "no basis: file counts" "$(sc run-gates.sh --base main --json | jq -r '.changed_files | index("scratch/a.php") != null')" true
+}
+
+t_spec_commit_and_pr_tool() {
+  local out r T=ACME-300 ex
+  gates_project
+  # the spec is committed on the branch; a phase change rewrites its state table
+  hasnt "clean spec: no note" "$(sc ticket.sh status)" "spec not committed:"
+  sc ticket.sh stage spec done >/dev/null
+  has "before the PR: expected, not alarming" "$(sc ticket.sh status)" "That is expected until /mage:pr $T"
+  in_p git add specs; in_p git commit -qm "docs: state"
+  # marking pr/docs prints what to do with the spec right away
+  sc ticket.sh stage implementation in_progress >/dev/null; in_p git add specs; in_p git commit -qm "docs: state 1"
+  out="$(sc ticket.sh stage docs skipped --note trivial 2>&1)"
+  has "phase end: include the spec in this commit" "$out" "Include it in this phase's commit"
+  in_p git add specs; in_p git commit -qm "docs: state 2"
+  # after pr is done, an uncommitted state change is called out with the command
+  jq -R -s -j --arg t "$T" 'include "mage"; . as $s | ($s | spec_stages) as $st | $s | spec_with_state(render_state($t; ($st + {pr: {status: "done", at: "x", note: ""}}); {}))' \
+    -L "$PLUGIN/scripts/lib" "$P/specs/$T.md" >"$P/s.tmp" && mv "$P/s.tmp" "$P/specs/$T.md"
+  out="$(sc ticket.sh status)"
+  has "after the PR: commit before push" "$out" "Commit it before you push"
+  has "after the PR: names the command" "$out" "git add specs/$T.md"
+  in_p git add specs; in_p git commit -qm "docs: final state"
+  hasnt "committed again: no note" "$(sc ticket.sh status)" "spec not committed:"
+  r="$(sc pr-preflight.sh --base main --json)"
+  has "preflight: spec is committed" "$(jq -c .info <<<"$r")" "commit specs/$T.md with the change"
+  eq "preflight json spec_commit" "$(jq -r .spec_commit <<<"$r")" true
+  has "preflight reports the PR tool" "$(jq -c .pr_tool <<<"$r")" '"gh"'
+  # spec.commit = false: the spec stays local and out of git status
+  new_project "$(jq -c '.spec.commit = false' <<<"$BASE_CONFIG")"
+  in_p git add -A; in_p git commit -qm "chore: onboarding"; in_p git switch -q -c feature/ACME-7-x
+  out="$(sc ticket.sh start ACME-7)"
+  has "start says local only" "$out" "local only: spec.commit is false"
+  ex="$(cd "$P" && git rev-parse --git-path info/exclude)"
+  has "spec dir excluded locally" "$(cat "$P/$ex")" "specs/"
+  hasnt "spec not in git status" "$(in_p git status --porcelain)" "specs/"
+  hasnt ".gitignore not touched for the spec" "$(cat "$P/.gitignore" 2>/dev/null)" "specs/"
+  sc ticket.sh stage spec done >/dev/null
+  hasnt "no commit reminder when the spec is local" "$(sc ticket.sh status)" "spec not committed:"
+  r="$(sc pr-preflight.sh --base main --json)"
+  has "preflight: spec stays local" "$(jq -c .info <<<"$r")" "stays local (spec.commit = false)"
+  # PR tool: no gh on a GitHub remote, and a non-GitHub host
+  local shim="$TMPROOT/nogh$RANDOM"; shim_path "$shim" '^gh$'
+  in_p git remote add origin git@github.com:acme/store.git
+  r="$(cd "$P" && PATH="$shim" bash "$S/pr-preflight.sh" --base main --json)"
+  eq "gh missing is reported" "$(jq -r .pr_tool.gh <<<"$r")" missing
+  has "gh missing: paste the description" "$(jq -c .info <<<"$r")" "GitHub CLI (gh) is not installed"
+  hasnt "gh missing never blocks" "$(jq -c .blockers <<<"$r")" "gh"
+  has "check-deps explains gh" "$(cd "$P" && PATH="$shim" bash "$S/check-deps.sh")" "brew install gh"
+  in_p git remote set-url origin git@bitbucket.org:acme/store.git
+  r="$(sc pr-preflight.sh --base main --json)"
+  eq "bitbucket host" "$(jq -r .pr_tool.host <<<"$r")" bitbucket
+  has "bitbucket: paste the description" "$(jq -c .info <<<"$r")" "Git host is bitbucket"
+  has "check-deps: gh not needed on bitbucket" "$(sc check-deps.sh)" "not needed - the git remote is bitbucket"
+  # the skills carry the new rules
+  local pr spec docs
+  pr="$(cat "$PLUGIN/skills/pr/SKILL.md")"; spec="$(cat "$PLUGIN/skills/spec/SKILL.md")"; docs="$(cat "$PLUGIN/skills/docs/SKILL.md")"
+  [ "$(grep -n 'stage pr done' "$PLUGIN/skills/pr/SKILL.md" | head -1 | cut -d: -f1)" -lt "$(grep -n 'Create the commits as proposed' "$PLUGIN/skills/pr/SKILL.md" | cut -d: -f1)" ] && ok || bad "pr skill: the phase must be marked before the commit"
+  has "pr skill: commit by path" "$pr" "never \`git add -A\`"
+  has "pr skill: no gh fallback" "$pr" "do not try to install anything"
+  has "pr skill: spec.commit false" "$pr" "leave the spec out of every commit"
+  [ "$(grep -n 'stage docs done' "$PLUGIN/skills/docs/SKILL.md" | head -1 | cut -d: -f1)" -lt "$(grep -n 'Propose \*\*one\*\* commit' "$PLUGIN/skills/docs/SKILL.md" | cut -d: -f1)" ] && ok || bad "docs skill: the phase must be marked before the commit"
+  has "spec skill asks in the session" "$spec" "AskUserQuestion"
+  has "spec skill: short spec" "$spec" "short spec"
+  has "architect returns options" "$(cat "$PLUGIN/agents/magento-architect.md")" "2–4 concrete"
+  has "onboard never installs" "$(cat "$PLUGIN/skills/onboard/SKILL.md")" "never installs tools"
+  has "spec.detail enum is validated" "$(err_paths "$(resolve '{"spec": {"detail": "tiny"}}' null)")" "spec.detail"
+}
+
 # ============================================================================ large inputs (argument-size limit)
 # Real projects: a composer.lock of several MB, big changes, phpcs reports for legacy files. Each input here is > 1 MB, which breaks
 # a jq --arg/--argjson on Linux (128 KB per argument) and macOS (1 MB in total). Data must reach jq via files or stdin.
@@ -1379,6 +1525,8 @@ run large_inputs t_large_inputs
 run tiers_scope_cache t_tiers_scope_cache
 run verify_phase t_verify_phase
 run readiness_timing t_readiness_timing
+run change_set t_change_set
+run spec_commit_and_pr_tool t_spec_commit_and_pr_tool
 run structure t_structure
 
 echo

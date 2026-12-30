@@ -33,7 +33,7 @@ Otherwise update only what the change affects:
 | Architectural decision | Promote `.ai-workflow/$0/adr-draft.md` into `docs.adr_dir` after the human agrees |
 | Known failure modes | Troubleshooting: symptom → cause → fix |
 
-If docs were written after `/mage:pr`, say they must be committed. Propose the commit and wait for OK.
+Do not commit yet: the commit comes after the phase is marked (see "Mark the phase, then commit").
 
 ## Project add-on steps
 Run these after the main work above and before the phase is marked done (marking it done ends this phase's grant).
@@ -43,9 +43,14 @@ Run these after the main work above and before the phase is marked done (marking
   session summary), in the listed order, with the Skill tool.
 - In the checkpoint, report which add-on steps and project skills ran, or "no project add-on steps".
 
-## Mark the phase
-Mark the phase with `bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh stage docs done`, or `skipped --note "trivial change"`.
+## Mark the phase, then commit
+1. Mark the phase with `bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh stage docs done`, or `skipped --note "trivial change"`.
+   This writes the final state into the spec, so it comes first.
+2. Propose **one** commit (`docs($0): …`) with the documentation files written in this phase and, when `spec.commit` is true,
+   `specs/$0.md` in its final state. Add files by path; never `git add -A`. Wait for the developer's OK, then commit.
+   With docs skipped and `spec.commit` = true the commit holds only the spec; with `spec.commit` = false and docs skipped there is nothing to commit.
+3. `git status --short` must no longer list those files. If the branch was already pushed, say that this commit still has to be pushed.
 
 ## STOP — phase checkpoint
-List the files updated, or the reason documentation was skipped. Propose committing `specs/$0.md` so its final state is recorded
-with the branch. The ticket is complete. `/mage:status $0` shows the final state.
+List the files updated, or the reason documentation was skipped, and the commit created (or why there is none).
+The ticket is complete. `/mage:status $0` shows the final state.

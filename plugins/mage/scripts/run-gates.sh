@@ -41,9 +41,10 @@ export PLAYWRIGHT_HTML_OPEN="${PLAYWRIGHT_HTML_OPEN:-never}"
 
 PROJ="$(mage_project_dir)"
 EFF="$(mage_eff "$PROJ")"
+mage_scope_init "$EFF"
 ADN="$(mage_audit_dir_name "$EFF")"
 ADIR="$(mage_audit_dir "$PROJ" "$EFF")"
-[ -z "$TICKET" ] && TICKET="$(mage_current_ticket "$PROJ" "$EFF")"
+if [ -n "$TICKET" ]; then export MAGE_SCOPE_TICKET="$TICKET"; else TICKET="$(mage_current_ticket "$PROJ" "$EFF")"; fi
 BASE="$(mage_base_branch "$PROJ" "$EFF" "$BASE")"
 PREFIX="$(mage_get "$EFF" runtime.exec_prefix)"
 cd "$PROJ" || exit 1
@@ -196,11 +197,19 @@ scope_of() { # gate -> change | full
   if [ "$1" = unit ] && [ $FULL_UNIT -eq 1 ]; then echo full; return; fi
   jq -r --arg g "$1" '.quality_gates.scope[$g] // "change" | if . == "full" then "full" else "change" end' <<<"$EFF"
 }
-up_prefix() { # "cd dev/tests/integration && ..." -> "../../../" (the selected paths are project-relative)
+# The selected paths are project-relative. A command that starts with "cd <dir> &&" runs somewhere else, so each path is
+# rewritten for that directory: a test inside <dir> loses the "<dir>/" prefix ("cd tests/e2e && npx playwright test {tests}"
+# gets "checkout.spec.ts"); a test outside it gets "../" per level ("cd dev/tests/integration && ..." gets
+# "../../../app/code/Acme/Loyalty/Test/Integration").
+cd_dir() { # cmd -> the directory of a leading "cd <dir> &&" (relative ones only), else nothing
   local d; d="$(printf '%s' "$1" | sed -n 's#^cd  *\([^ ;&]*\) *&&.*#\1#p')"
   case "$d" in ""|/*) return ;; esac
-  d="${d#./}"; d="${d%/}"
-  printf '%s' "$d" | awk -F/ '{ for (i = 1; i <= NF; i++) printf "../" }'
+  d="${d#./}"; printf '%s' "${d%/}"
+}
+rel_to() { # project-relative-path cd-dir -> the path as seen from cd-dir
+  [ -z "$2" ] && { printf '%s' "$1"; return; }
+  case "$1" in "$2"/*) printf '%s' "${1#"$2"/}"; return ;; esac
+  printf '%s%s' "$(printf '%s' "$2" | awk -F/ '{ for (i = 1; i <= NF; i++) printf "../" }')" "$1"
 }
 
 # ---------------------------------------------------------------- per-gate result cache
@@ -292,8 +301,8 @@ test_gate() { # gate timeout
       else record "$gate" SKIPPED "no applicable changed files (this change has no $type tests)" "$req" ""; fi
       return
     fi
-    up="$(up_prefix "$cmd")"
-    for p in "${SEL[@]}"; do targets="$targets $(printf '%q' "$up$p")"; done
+    up="$(cd_dir "$cmd")"
+    for p in "${SEL[@]}"; do targets="$targets $(printf '%q' "$(rel_to "$p" "$up")")"; done
     if [ $has_ph -eq 1 ]; then cmd="${cmd//\{tests\}/${targets# }}"; else cmd="$cmd$targets"; fi
     note="; ${#SEL[@]} test path(s) of this change"
   else
@@ -471,7 +480,8 @@ done
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo '(no commits)')"
 REPORT="$(mage_jq -s -c --argjson trig "$TRIG" --arg today "$TODAY" --arg now "$(mage_now)" --arg commit "$COMMIT" --arg base "$BASE" --arg ref "$REF" \
   --argjson files "$FILES_JSON" --argjson deleted "$(mage_deleted_files "$PROJ" "$BASE" "$ADN" "$(mage_spec_dir_name "$EFF")" | jq -R . | jq -s -c .)" \
-  --arg fp "$(mage_diff_fingerprint "$PROJ" "$BASE" "$ADN" "$(mage_spec_dir_name "$EFF")")" --argjson eff "$EFF" --arg tier "$TIER" '
+  --arg fp "$(mage_diff_fingerprint "$PROJ" "$BASE" "$ADN" "$(mage_spec_dir_name "$EFF")")" --argjson eff "$EFF" --arg tier "$TIER" \
+  --argjson local "$(mage_local_only_files "$PROJ" "$BASE" "$ADN" "$(mage_spec_dir_name "$EFF")" | jq -R . | jq -s -c 'map(select(length > 0))')" '
   include "mage";
   map(. as $x | ($x.gate | gate_key) as $k
       | ([$trig[] | select(.gate == $k)] | first) as $t
@@ -486,7 +496,7 @@ REPORT="$(mage_jq -s -c --argjson trig "$TRIG" --arg today "$TODAY" --arg now "$
                     and ((.status == "SKIPPED" and (.summary | test("^no (changed|applicable)"))) | not))] | length) as $freq
   | ([$r[] | select(.status == "FAIL")] | length) as $fail
   | ([$r[] | select(.status == "ERROR" or (.status == "SKIPPED" and (.summary | test("^no (changed|applicable)") | not)))] | length) as $gaps
-  | {generated_at: $now, commit: $commit, base: $base, diff_ref: $ref, changed_files: $files, deleted_files: $deleted, triggered: $trig, diff_fingerprint: $fp,
+  | {generated_at: $now, commit: $commit, base: $base, diff_ref: $ref, changed_files: $files, deleted_files: $deleted, local_only: $local, triggered: $trig, diff_fingerprint: $fp,
      tier: $tier, deferred: [$r[] | select(.status == "DEFERRED") | .gate], seconds: ([$r[] | .seconds // 0] | add // 0),
      overall: (if $freq > 0 or $fail > 0 then "FAIL" elif $gaps > 0 then "PASS_WITH_GAPS" else "PASS" end), results: $r}' "$RES")"
 
@@ -504,7 +514,10 @@ if [ -n "$TICKET" ] && [ $EVIDENCE -eq 1 ]; then
     (if (.triggered | length) > 0 then "", "Gates this change triggered (company/project rules):", "", (.triggered[] | "- \(.gate) - \(.level): \(.why) (\(.files | join(", ")))") else empty end),
     ([.results[] | select(.waived != null)] | if length > 0 then "", "Waived (could not run; disclosed, not passed):", "", (.[] | "- \(.gate): \(.waived.reason) - approved by \(.waived.approved_by), expires \(.waived.expires)") else empty end),
     "", "Changed files (\(.changed_files | length)):", "", (.changed_files[] | "- `\(.)`"),
-    (if (.deleted_files | length) > 0 then "", "Deleted files (\(.deleted_files | length)):", "", (.deleted_files[] | "- `\(.)`") else empty end)' <<<"$REPORT" >"$TDIR/test-results.md"
+    (if (.deleted_files | length) > 0 then "", "Deleted files (\(.deleted_files | length)):", "", (.deleted_files[] | "- `\(.)`") else empty end),
+    (if ((.local_only // []) | length) > 0 then "", "Local files not part of this change (\(.local_only | length); not checked, not blocking, not for the commit):", "", (.local_only[0:30][] | "- `\(.)`"),
+      (if (.local_only | length) > 30 then "- ... and \((.local_only | length) - 30) more" else empty end),
+      "", "To include one in the change: stage it (`git add <file>`) or add it to the plan with /mage:spec." else empty end)' <<<"$REPORT" >"$TDIR/test-results.md"
 fi
 
 if [ $AS_JSON -eq 1 ]; then jq . <<<"$REPORT"
@@ -512,7 +525,8 @@ else
   jq -r '"Quality gates: \(.overall)  (\(.tier) tier, commit \(.commit), \(.changed_files | length) changed file(s), \(.seconds)s)",
          (.results[] | "  \(.status + "        " | .[0:8]) \(if .required then "*" else " " end) \(.gate + "                    " | .[0:20]) \(.summary)"),
          "  (* = required)",
-         (if (.deferred | length) > 0 then "  Deferred to /mage:verify (after review): \(.deferred | join(", "))" else empty end)' <<<"$REPORT"
+         (if (.deferred | length) > 0 then "  Deferred to /mage:verify (after review): \(.deferred | join(", "))" else empty end),
+         (if ((.local_only // []) | length) > 0 then "  info: \(.local_only | length) local file(s) are not part of this change and were not checked: \(.local_only[0:8] | join(", "))\(if (.local_only | length) > 8 then ", ..." else "" end)" else empty end)' <<<"$REPORT"
   [ -n "$TICKET" ] && [ $EVIDENCE -eq 1 ] && echo "Evidence: $ADN/$TICKET/test-results.md, gates.json, logs/"
 fi
 [ "$(jq -r .overall <<<"$REPORT")" = "FAIL" ] && exit 1

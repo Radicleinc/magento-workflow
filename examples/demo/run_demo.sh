@@ -252,13 +252,6 @@ note "[DETERMINISTIC] the spec lock still holds (sections 5-6 are outside the lo
 bash "$S/ticket.sh" status | grep "spec:"
 note "[AI] proposes commits; [HUMAN] OKs. A --no-verify attempt would be:"
 decision pre-bash "$(bash_payload 'git commit --no-verify -m x')"
-git add app/code/Acme/Loyalty/etc app/code/Acme/Loyalty/Model app/code/Acme/Loyalty/README.md "$SPEC"
-git commit -qm "feat(Acme_Loyalty): VIP points multiplier and per-order cap" -m "VIP customer groups earn points x configurable multiplier; per-order cap applies after the multiplier (finance decision)." -m "Refs: $T"
-git add app/code/Acme/Loyalty/Test dev/tools/smoke-loyalty.php
-git commit -qm "test(Acme_Loyalty): cover VIP multiplier, cap order and config parsing" -m "Refs: $T"
-git log --oneline main..HEAD
-note "[DETERMINISTIC] preflight after committing (evidence still matches the code):"
-bash "$S/pr-preflight.sh" | head -1
 note "[AI] pr.md from the company template; test table spliced VERBATIM from test-results.md"
 TD=".ai-workflow/$T"
 TABLE="$(grep '^|' "$TD/test-results.md")"
@@ -282,6 +275,15 @@ decision pre-bash "$(bash_payload 'gh pr merge 1 --squash')"
 note "No remote in the demo: PR prepared in $TD/pr.md, not created."
 note "[DETERMINISTIC] ticket.sh re-runs the preflight itself before it records pr -> done (refuses when BLOCKED):"
 bash "$S/ticket.sh" stage pr done --note "prepared, not created (no remote)" || { echo "pr -> done refused"; exit 1; }
+note "[AI] commits AFTER the phase is marked, by path (never git add -A): the commit then holds the spec's final state"
+git add app/code/Acme/Loyalty/etc app/code/Acme/Loyalty/Model app/code/Acme/Loyalty/README.md
+git commit -qm "feat(Acme_Loyalty): VIP points multiplier and per-order cap" -m "VIP customer groups earn points x configurable multiplier; per-order cap applies after the multiplier (finance decision)." -m "Refs: $T"
+git add app/code/Acme/Loyalty/Test dev/tools/smoke-loyalty.php "$SPEC"
+git commit -qm "test(Acme_Loyalty): cover VIP multiplier, cap order and config parsing" -m "Refs: $T"
+git log --oneline main..HEAD
+note "[DETERMINISTIC] working tree after the commits (empty = nothing left behind) and preflight (evidence still matches the code):"
+git status --short
+bash "$S/pr-preflight.sh" | head -1
 
 # --------------------------------------------------------------------------------------------- phase 7
 step "PHASE 7 - [HUMAN] types: /mage:docs $T"
@@ -289,6 +291,9 @@ typed /mage:docs $T
 phase docs
 note "[AI] Module README already updated with the implementation (config table + formula); no ADR needed."
 bash "$S/ticket.sh" stage docs done --note "module README updated" || { echo "phase transition refused - demo stops"; exit 1; }
+note "[AI] one commit after the phase is marked: the spec in its final state (docs were already committed with the code)"
+git add "$SPEC" && git commit -qm "docs($T): spec final state" -m "Refs: $T" && git log --oneline -1
+git status --short
 
 step "FINAL STATUS (/mage:status)"
 bash "$S/ticket.sh" status

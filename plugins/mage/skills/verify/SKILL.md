@@ -79,6 +79,7 @@ Read `test-results.md` yourself and show the gate table **verbatim**:
 - Say PASS only where the table says PASS. Report SKIPPED and ERROR gates as "not executed" with the reason.
 - A reused result is a real earlier run on unchanged inputs; say when it ran. Show the "Waived" list; a waived gate was NOT executed.
 - State which suites were left to CI (a test gate ran only this change's tests).
+- "Local files not part of this change" in `test-results.md` were not checked and block nothing; name them once as information.
 - If a slow test fails because of a production-code defect, describe the defect (file, line, failing assertion) and recommend
   `/mage:implement $0 <fix description>`. The fix is then re-tested and re-reviewed before this phase runs again.
 

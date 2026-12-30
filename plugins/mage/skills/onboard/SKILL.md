@@ -13,6 +13,17 @@ This writes **only** workflow configuration files. It never touches application 
 ## 0. Dependencies
 `bash ${CLAUDE_PLUGIN_ROOT}/scripts/check-deps.sh`. If jq or git is missing, show the install instructions and stop.
 
+The workflow never installs tools on its own. For each **optional** tool the script reports as missing, tell the developer what it
+is used for and show the install command the script printed; they decide.
+- **GitHub CLI (`gh`)**, GitHub remotes only: `/mage:pr --create-draft` opens the draft PR with it, and `/mage:spec` reads GitHub
+  issues with it. Without it (or not logged in: `gh auth login`) `/mage:pr` prints the title and description to paste. Bitbucket,
+  GitLab and Azure DevOps projects do not need it.
+- **Ticket system.** Ask the developer (AskUserQuestion) how ticket text reaches `/mage:spec`, and record it in `ticketing.system`:
+  - GitHub issues → `github` (needs `gh`);
+  - Jira through a connector → `jira`, and the connector's name must be in `data_policy.allowed_mcp_servers` (a tech-lead decision:
+    leave a TODO if it is not approved yet). The workflow does not install or configure the connector;
+  - otherwise → `manual`: the developer pastes the ticket text into `/mage:spec <KEY> <text>`.
+
 ## 1. Discover (deterministic)
 `bash ${CLAUDE_PLUGIN_ROOT}/scripts/discover-project.sh > /tmp/mage-discovery.json`, then read it.
 If `is_magento` is false, stop and tell the developer.

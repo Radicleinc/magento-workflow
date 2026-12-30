@@ -335,6 +335,14 @@
         "enforce_phase_commands": {
           "type": "boolean"
         },
+        "change_set": {
+          "enum": [
+            "ticket",
+            "worktree"
+          ],
+          "default": "ticket",
+          "description": "Which working-tree files belong to a ticket's change. ticket = committed or staged files, files in the spec's plan, files a workflow session wrote for the ticket, and other files in the same module or theme; the rest is reported as local only and never checked. worktree = every changed and untracked file."
+        },
         "test_paths": {
           "type": "array",
           "items": {
@@ -644,6 +652,19 @@
         "dir": {
           "type": "string",
           "default": "specs"
+        },
+        "commit": {
+          "type": "boolean",
+          "default": true,
+          "description": "true = /mage:pr commits the spec with the change. false = the spec stays local and its content goes into the PR description."
+        },
+        "detail": {
+          "enum": [
+            "auto",
+            "full"
+          ],
+          "default": "auto",
+          "description": "auto = short spec for a small, low-risk ticket, full template otherwise. full = always the full template."
         }
       }
     }
