@@ -83,6 +83,13 @@
         },
         "magento_cli": {
           "type": "string"
+        },
+        "start_command": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How a developer starts the local environment, e.g. 'warden env up', 'ddev start'. Shown by the readiness check when the runtime or the store does not answer. The workflow never runs it."
         }
       }
     },
@@ -172,7 +179,7 @@
       "properties": {
         "commands": {
           "type": "object",
-          "description": "Gate name -> shell command. Known gates: php_lint, phpcs, phpstan, unit, integration, api_rest, api_graphql, di_compile, frontend",
+          "description": "Gate name -> shell command. Known gates: php_lint, phpcs, phpstan, unit, integration, api_rest, api_graphql, di_compile, frontend. In the integration, api_* and frontend commands, {tests} marks where the tests of the current change go (e.g. 'npx playwright test {tests}'); without it the command runs as written.",
           "additionalProperties": {
             "type": [
               "string",
@@ -225,6 +232,32 @@
                 "string",
                 "null"
               ]
+            },
+            "policy": {
+              "enum": [
+                "per_flow",
+                "per_criterion"
+              ],
+              "description": "per_flow (default): one browser test per user journey, covering all the acceptance criteria of that journey. per_criterion: one browser test per storefront criterion."
+            }
+          }
+        },
+        "fixtures": {
+          "type": "object",
+          "description": "Reproducible test data for browser and integration tests.",
+          "properties": {
+            "setup": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Command that creates the test data the browser tests need (idempotent, local only). Tests never change the development database by hand."
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         }
@@ -285,7 +318,7 @@
     },
     "stages": {
       "type": "object",
-      "description": "Enable/disable optional stages (spec, implementation, pr, docs). testing and review are locked on.",
+      "description": "Enable/disable optional stages (spec, implementation, pr, docs). testing, review and verify are locked on (verify is skipped by the workflow when nothing was deferred to it).",
       "additionalProperties": {
         "type": "object",
         "properties": {
@@ -384,6 +417,13 @@
               },
               "timeout": {
                 "type": "integer"
+              },
+              "tier": {
+                "enum": [
+                  "fast",
+                  "slow"
+                ],
+                "description": "fast (default): runs in /mage:test, before review. slow: deferred to /mage:verify, after review."
               }
             }
           }
@@ -445,6 +485,31 @@
                 "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
               }
             }
+          }
+        },
+        "slow_gates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Gates deferred by /mage:test and run once by /mage:verify after the review. Default: integration, api_rest, api_graphql, frontend."
+        },
+        "scope": {
+          "type": "object",
+          "description": "Gate -> 'change' (default: the tests of this change) or 'full' (the whole suite).",
+          "additionalProperties": {
+            "enum": [
+              "change",
+              "full"
+            ]
+          }
+        },
+        "budgets": {
+          "type": "object",
+          "description": "Gate -> time limit in seconds.",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       }

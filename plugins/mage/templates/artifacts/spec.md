@@ -20,7 +20,7 @@
 </details>
 
 ### Acceptance criteria (generated; confirm with the ticket owner)
-<!-- Number them AC1, AC2, ... /mage:test writes at least one test per criterion and names the criterion in it. -->
+<!-- Number them AC1, AC2, ... Every criterion gets a test that names it, at the lowest level that proves it: unit tests in /mage:implement and /mage:test, browser/integration/API tests in /mage:verify after the review. -->
 - AC1: Given … when … then …
 - AC-N (negative): …
 

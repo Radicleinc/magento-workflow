@@ -1,4 +1,4 @@
-$ php dev/tools/smoke-loyalty.php
+$ export XDEBUG_MODE=off; php dev/tools/smoke-loyalty.php
 PASS floors points (expected 149, got 149)
 PASS zero subtotal (expected 0, got 0)
 PASS VIP group 4 doubled (expected 300, got 300)

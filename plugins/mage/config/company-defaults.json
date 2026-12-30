@@ -13,6 +13,7 @@
       "audit.enabled",
       "stages.testing.enabled",
       "stages.review.enabled",
+      "stages.verify.enabled",
       "workflow.enforce_phase_commands",
       "review.require_executed_test_evidence",
       "quality_gates.new_violations_only"
@@ -48,6 +49,9 @@
     "review": {
       "enabled": true
     },
+    "verify": {
+      "enabled": true
+    },
     "pr": {
       "enabled": true
     },
@@ -56,7 +60,7 @@
     }
   },
   "workflow": {
-    "_note": "Phases run only from commands the developer types (/mage:spec, /mage:implement, ...): a UserPromptExpansion hook writes a phase grant that ticket.sh and the file/bash guards require. Running /mage:implement is the developer's approval of the spec; it records a spec lock, and every later phase stops if the spec changed after that.",
+    "_note": "Phases run only from commands the developer types (/mage:spec, /mage:implement, ...): a UserPromptExpansion hook writes a phase grant that ticket.sh and the file/bash guards require. Running /mage:implement is the developer's approval of the spec; it records a spec lock, and every later phase stops if the spec changed after that. Testing is split around the review: /mage:test runs the fast checks before it, /mage:verify runs the slow ones once after it.",
     "enforce_phase_commands": true,
     "test_paths": [
       "**/Test/**",
@@ -232,10 +236,32 @@
           "app/design/frontend/**"
         ],
         "why": "storefront templates/assets changed (frontend regression)"
+      },
+      {
+        "gate": "frontend",
+        "level": "recommended",
+        "when": [
+          "**/*.spec.ts",
+          "**/*.spec.js",
+          "**/*.cy.ts",
+          "**/*.cy.js"
+        ],
+        "why": "browser tests changed (a test that was written must be run)"
       }
     ],
     "new_violations_only": true,
     "_new_violations_note": "phpcs/phpstan block only on violations in lines this change added; violations already in the file are reported as debt (scripts/baseline.sh tracks them).",
+    "slow_gates": [
+      "integration",
+      "api_rest",
+      "api_graphql",
+      "frontend"
+    ],
+    "_slow_gates_note": "Gates that /mage:test defers (status DEFERRED) and /mage:verify runs once, after the review. Everything else is the fast tier (static gates, unit tests, di_compile) and runs before review. Projects may move a gate either way, e.g. add di_compile when the build takes minutes. A custom gate chooses its tier with \"tier\": \"fast\" (default) or \"slow\".",
+    "scope": {},
+    "_scope_note": "Which tests a test gate runs: \"change\" (default) = the tests of this change (changed modules' Test/Unit, Test/Integration, Test/Api directories; changed browser specs); \"full\" = the whole configured suite. Full regression suites belong to CI; set {\"<gate>\": \"full\"} where a project has no CI for that suite. The unit command gets the selected paths appended; the integration, API and browser commands use them where the command contains {tests}.",
+    "budgets": {},
+    "_budgets_note": "Time limit per gate in seconds, e.g. {\"frontend\": 900}. Defaults: phpcs/phpstan 900, unit 1800, di_compile 1800, frontend 1800, integration/api 3600. A gate that exceeds its budget is reported as ERROR (timeout), never as a pass.",
     "exceptions": [],
     "_exceptions_note": "Project-level waivers: [{gate, reason, approved_by, expires: YYYY-MM-DD}]. While valid, a gate that could not run (ERROR / not configured) is reported as a disclosed, non-required gap. Never applies to FAIL. Keep expiry <= 90 days; the validator warns beyond 180.",
     "custom": []

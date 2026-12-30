@@ -59,11 +59,24 @@ state_with_session() { # eff
   jq -c --arg s "$(field .session_id)" '. + {session: $s}' <<<"$st"
 }
 
+# Command timing for the audit log: the start time is noted here and turned into "seconds" by the audit hook when the
+# command ends (matched by the tool call id). Without an id nothing is recorded.
+starts_dir() { echo "$(mage_audit_dir "$PROJ" "$1")/.starts"; }
+tool_id() { field .tool_use_id | tr -cd 'A-Za-z0-9_-' | cut -c1-80; }
+mark_start() { # eff
+  [ "$(mage_get "$1" audit.enabled)" = "false" ] && return 0
+  local id d; id="$(tool_id)"; [ -n "$id" ] || return 0
+  d="$(starts_dir "$1")"; mkdir -p "$d" 2>/dev/null || return 0
+  date +%s >"$d/$id" 2>/dev/null
+  return 0
+}
+
 pre_bash() {
   local cmd eff out
   cmd="$(field .tool_input.command)"
   [ -z "$cmd" ] && exit 0
   eff="$(mage_eff "$PROJ")"
+  mark_start "$eff"
   out="$(mage_jq -n -c --arg cmd "$cmd" --argjson eff "$eff" 'include "mage"; $cmd | check_bash($eff)')" || decide ask "guard error; manual confirmation required"
   if [ -z "$out" ] || [ "$out" = "null" ]; then
     out="$(mage_jq -n -c --arg cmd "$cmd" --argjson eff "$eff" --argjson st "$(state_with_session "$eff")" 'include "mage"; $cmd | check_bash_phase($eff; $st)')" \
@@ -166,13 +179,19 @@ audit() {
   adir="$(mage_audit_dir "$PROJ" "$eff")"
   mkdir -p "$adir"
   ticket="$(mage_current_ticket "$PROJ" "$eff")"
-  local rel=""
+  local rel="" id sf secs="" t0
   rel="$(mage_relpath "$(field .tool_input.file_path)" "$PROJ")"
-  mage_jq -c --arg ts "$(mage_now)" --arg ticket "$ticket" --arg rel "$rel" 'include "mage";
+  id="$(tool_id)"
+  if [ -n "$id" ]; then
+    sf="$(starts_dir "$eff")/$id"
+    if [ -f "$sf" ]; then t0="$(tr -cd '0-9' <"$sf")"; [ -n "$t0" ] && secs=$(( $(date +%s) - t0 )); rm -f "${sf:?}"; fi
+  fi
+  mage_jq -c --arg ts "$(mage_now)" --arg ticket "$ticket" --arg rel "$rel" --arg secs "$secs" 'include "mage";
     { ts: $ts, session: .session_id, event: .hook_event_name, agent: (.agent_type // "main"), tool: .tool_name,
       ticket: (if $ticket == "" then null else $ticket end),
       target: (if $rel == "" then null else $rel end),
       command: (.tool_input.command // null | if . == null then null else redact end),
+      seconds: (if $secs == "" then null else ($secs | tonumber) end),
       exit_code: (.tool_response.exit_code? // null) } | with_entries(select(.value != null))' <<<"$INPUT" >>"$adir/audit.jsonl" 2>/dev/null
   exit 0
 }
@@ -220,7 +239,7 @@ phase_grant() {
   case "$src" in ""|plugin) ;; *) exit 0 ;; esac
   case "$name" in
     mage:spec) phase=spec ;; mage:implement) phase=implementation ;; mage:test) phase=testing ;;
-    mage:review) phase=review ;; mage:pr) phase="pr" ;; mage:docs) phase=docs ;; mage:onboard) phase=onboard ;;
+    mage:review) phase=review ;; mage:verify) phase=verify ;; mage:pr) phase="pr" ;; mage:docs) phase=docs ;; mage:onboard) phase=onboard ;;
     *) exit 0 ;;   # mage:status is read-only and leaves the active grant alone
   esac
   eff="$(mage_eff "$PROJ")"; adir="$(mage_audit_dir "$PROJ" "$eff")"
@@ -229,10 +248,14 @@ phase_grant() {
   case "$ticket" in *[!A-Za-z0-9._-]*|--*) ticket="" ;; esac
   [ "$phase" = onboard ] && ticket=""
   [ -z "$ticket" ] && [ "$phase" != onboard ] && ticket="$(mage_current_ticket "$PROJ" "$eff")"
+  # start markers of commands that never finished (denied, interrupted) are dropped after a day
+  [ -d "$adir/.starts" ] && find "$adir/.starts" -type f -mmin +1440 -delete 2>/dev/null
   jq -n --arg p "$phase" --arg t "$ticket" --arg s "$sid" --arg at "$(mage_now)" --arg c "/$name" --arg id "$(date +%s)-$$-$RANDOM" \
     '{id: $id, phase: $p, ticket: (if $t == "" then null else $t end), session_id: $s, granted_at: $at, command: $c}' >"$adir/phase-grant.json"
-  jq -n -c --arg p "$phase" --arg t "$ticket" --arg s "$sid" --arg at "$(mage_now)" \
-    '{ts: $at, session: $s, event: "PhaseCommand", agent: "human", phase: $p, ticket: (if $t == "" then null else $t end)}' >>"$adir/audit.jsonl" 2>/dev/null
+  # the arguments say why a phase was run again (step numbers, feedback); kept redacted and short
+  mage_jq -n -c --arg p "$phase" --arg t "$ticket" --arg s "$sid" --arg at "$(mage_now)" --arg a "$args" 'include "mage";
+    {ts: $at, session: $s, event: "PhaseCommand", agent: "human", phase: $p, ticket: (if $t == "" then null else $t end),
+     args: ($a | redact | .[0:200])} | with_entries(select(.value != null and .value != ""))' >>"$adir/audit.jsonl" 2>/dev/null
   exit 0
 }
 

@@ -2,7 +2,7 @@
 
 Company-standard AI-assisted development workflow for Magento 2 and Adobe Commerce projects in Claude Code.
 
-- Phase commands (developer-run, one at a time): `/mage:spec`, `/mage:implement`, `/mage:test`, `/mage:review`, `/mage:pr`,
+- Phase commands (developer-run, one at a time): `/mage:spec`, `/mage:implement`, `/mage:test`, `/mage:review`, `/mage:verify`, `/mage:pr`,
   `/mage:docs`, `/mage:onboard`, `/mage:status`, plus the model-invoked `magento-standards` knowledge skill.
 - Agents: `mage:magento-architect`, `mage:magento-developer`, `mage:magento-test-engineer`, `mage:magento-code-reviewer`,
   `mage:security-reviewer`.

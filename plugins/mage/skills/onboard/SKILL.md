@@ -3,7 +3,7 @@ name: onboard
 description: Onboard a Magento / Adobe Commerce repository to the company AI workflow - detect versions, modules, frontend, infrastructure, test tooling, CI/CD and conventions, generate .claude/magento-workflow.json and validate it. Never modifies application code.
 argument-hint: "[--check-only]"
 disable-model-invocation: true
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/check-deps.sh *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/discover-project.sh *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/mage-config.sh *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/baseline.sh *)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/check-deps.sh *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/discover-project.sh *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/mage-config.sh *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/baseline.sh *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/test-readiness.sh *)
 ---
 
 # Onboard this repository
@@ -34,11 +34,12 @@ Use read-only tools:
 
 Leave `TODO` where only a human knows the answer (client, compliance, deployment approvals) and list those questions.
 
-## 3b. Browser testing (storefront acceptance criteria are tested in a real browser)
-`/mage:test` writes a browser test for every acceptance criterion a shopper can see, so the project needs a browser test tool.
+## 3b. Browser testing (storefront user flows are tested in a real browser)
+`/mage:verify` writes a browser test for each user flow that carries storefront acceptance criteria, so the project needs a browser test tool.
 - **Found** (`playwright.config.*` or `cypress.config.*`): confirm it with the developer. Show the framework, the run command you will put in
-  `testing.commands.frontend` (through the runtime, e.g. `warden shell -c 'npx playwright test'` or `ddev exec npx playwright test`), and
+  `testing.commands.frontend` (through the runtime, e.g. `warden shell -c 'npx playwright test {tests}'` or `ddev exec npx playwright test {tests}`), and
   the local store URL for `testing.browser.base_url`. Ask them to confirm or correct each.
+  `{tests}` is where the workflow puts the spec files of the ticket being verified, so a ticket runs its own browser tests and CI runs the whole suite.
 - **Not found**: ask the developer (use the AskUserQuestion tool) which option they want, with these suggestions:
   1. **Playwright (recommended)**: works for Luma, Hyvä and PWA; headless Chromium/Firefox/WebKit; runs in CI.
      Install: `npm init playwright@latest -- --quiet --lang=ts --gha=false --install-deps` (on the host, or inside the Node container
@@ -50,8 +51,23 @@ Leave `TODO` where only a human knows the answer (client, compliance, deployment
 - If they choose 1 or 2: show the exact commands and the files they create (`package.json`, lock file, config, `tests/e2e/`), and
   run them only after the developer says yes (npm commands ask for confirmation). Then add one smoke test (home page loads, title
   visible) and run it once to prove the setup works. Report the real result.
-- Record the decision in the config: `testing.browser = {framework, base_url, test_dir, decision: "<installed|existing|declined> (<who>)",
-  declined_reason}` and `testing.commands.frontend`.
+- Record the decision in the config: `testing.browser = {framework, base_url, test_dir, policy, decision: "<installed|existing|declined> (<who>)",
+  declined_reason}` and `testing.commands.frontend`. `policy` is `per_flow` (company default: one browser test per user journey) unless the
+  lead asks for `per_criterion`.
+
+## 3c. A test environment that is ready before testing starts
+`/mage:test` and `/mage:verify` check the environment first (`test-readiness.sh`) and stop if it is not ready; they never repair it.
+Record what that check and the developers need:
+- `runtime.start_command`: how the local environment is started (`warden env up`, `ddev start`, ...). The check prints it; the workflow never runs it.
+- **Confirm the store URL works on this machine now**: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/test-readiness.sh --tier full`. Report the real
+  result. If the store does not answer, say so in the compatibility report; do not work around it with another URL or a proxy.
+- `testing.fixtures.setup`: ask whether the project has a command that creates the test data browser tests need (a customer, products,
+  a coupon). If it has one, record it. If not, record that as a TODO for the lead: without it, tests create their own data through
+  fixtures, and anything else stops the test phase.
+- In the `integration`, `api_rest`, `api_graphql` and `frontend` commands keep the `{tests}` placeholder from the draft, so those gates
+  run the tests of the ticket's change. Where the project has no CI for a suite, set `quality_gates.scope.<gate>` to `"full"`.
+- `quality_gates.slow_gates`: the gates deferred to `/mage:verify`. Keep the company default unless the build (`di_compile`) takes minutes
+  here; then propose adding it. `quality_gates.budgets` only when a gate legitimately needs more than its default time.
 References:
 - schema: `${CLAUDE_PLUGIN_ROOT}/config/project-config.schema.json`
 - example: `${CLAUDE_PLUGIN_ROOT}/templates/project/.claude/magento-workflow.example.json`
@@ -78,6 +94,7 @@ After the developer confirms:
   - a missing coding-standard package;
   - no unit-test setup;
   - no browser tests for storefront work (and what the developer decided in step 3b);
+  - a local environment that is not ready (the readiness check's FAIL lines), no fixture command for test data;
   - no CI QA;
   - PHP/Magento versions out of support;
   - shadowed agent or skill names.

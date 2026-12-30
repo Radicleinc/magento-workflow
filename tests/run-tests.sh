@@ -412,6 +412,11 @@ t_phase_grant_hook() {
   local hj="$PLUGIN/hooks/hooks.json"
   has "expansion hook registered" "$(jq -r '.hooks.UserPromptExpansion[].hooks[].command' "$hj")" "phase-grant"
   has "matcher covers implement" "$(jq -r '.hooks.UserPromptExpansion[].matcher' "$hj")" "mage:implement"
+  has "matcher covers verify" "$(jq -r '.hooks.UserPromptExpansion[].matcher' "$hj")" "mage:verify"
+  hook phase-grant "$(jq -c '. + {command_name: "mage:verify", command_args: "ACME-210 token=abcdefghijklmnopqrstuvwxyzABCDEF123456 retry AC3"}' <<<"$x")" >/dev/null
+  eq "verify grant" "$(jq -r .phase "$P/.ai-workflow/phase-grant.json")" verify
+  has "phase arguments audited" "$(tail -1 "$P/.ai-workflow/audit.jsonl")" "retry AC3"
+  hasnt "phase arguments redacted" "$(tail -1 "$P/.ai-workflow/audit.jsonl")" "abcdefghijklmnopqrstuvwxyzABCDEF123456"
 }
 
 t_ac_coverage() {
@@ -939,12 +944,12 @@ t_structure() {
   done
   [ -d "$PLUGIN/skills/ticket" ] && bad "ticket skill must be removed" || ok
   for s in analyze plan; do [ -d "$PLUGIN/skills/$s" ] && bad "skill $s must be removed (merged into spec)" || ok; done
-  for s in spec implement test review pr docs onboard status; do
+  for s in spec implement test review verify pr docs onboard status; do
     [ -f "$PLUGIN/skills/$s/SKILL.md" ] || { bad "missing skill $s"; continue; }
     eq "skill $s name" "$(fm "$PLUGIN/skills/$s/SKILL.md" name)" "$s"
     eq "skill $s user-only" "$(fm "$PLUGIN/skills/$s/SKILL.md" disable-model-invocation)" true
   done
-  for s in spec implement test review pr docs; do
+  for s in spec implement test review verify pr docs; do
     has "phase $s stops" "$(cat "$PLUGIN/skills/$s/SKILL.md")" "STOP"
   done
   local ref f
@@ -1038,7 +1043,7 @@ t_phase_addons() {
 
 t_phase_addon_structure() {
   local s f addon stop done_line
-  for s in spec implement test review pr docs; do
+  for s in spec implement test review verify pr docs; do
     f="$PLUGIN/skills/$s/SKILL.md"
     addon="$(grep -n '^## Project add-on steps' "$f" | head -1 | cut -d: -f1)"
     stop="$(grep -n '^## .*STOP' "$f" | head -1 | cut -d: -f1)"
@@ -1056,6 +1061,210 @@ t_phase_addon_structure() {
   eq "schema phase_skills" "$(jq -r '.properties.extensions.properties.phase_skills.type' "$PLUGIN/config/project-config.schema.json")" object
   eq "company default {}" "$(jq -c '.extensions.phase_skills' "$PLUGIN/config/company-defaults.json")" "{}"
   hasnt "phase_skills is policy free" "$(jq -c '.policy' "$PLUGIN/config/company-defaults.json")" "phase_skills"
+}
+
+# ============================================================================ fast checks before review, slow checks once after it
+# a project whose test commands are a recorder script: the tests assert WHICH tests each gate was asked to run, and how often
+SPLIT_CONFIG="$(jq -c --argjson a "$(waiver phpcs_magento2)" '.quality_gates = {exceptions: [$a]}
+  | .testing = {commands: {unit: "bin/rec unit", integration: "cd dev/tests/integration && ../../../bin/rec integration {tests}",
+                           frontend: "bin/rec frontend {tests}", di_compile: "bin/rec di_compile"},
+                browser: {framework: "playwright", test_dir: "tests/e2e", base_url: "http://127.0.0.1:9"}}' <<<"$BASE_CONFIG")"
+split_project() { # [config]
+  gates_project "${1:-$SPLIT_CONFIG}"
+  mkdir -p "$P/bin" "$P/dev/tests/integration" "$P/tests/e2e" "$P/app/code/Acme/Loyalty/Test/Integration"
+  printf '#!/bin/sh\nd="$(cd "$(dirname "$0")/.." && pwd)"\necho "$*" >>"$d/.ai-workflow/rec.log"\necho "ran $*"\n[ ! -f "$d/.ai-workflow/fail-$1" ]\n' >"$P/bin/rec"; chmod +x "$P/bin/rec"
+  printf '<?php\n// AC2\nclass PointsDbTest {}\n' >"$P/app/code/Acme/Loyalty/Test/Integration/PointsDbTest.php"
+}
+runs() { if [ -f "$P/.ai-workflow/rec.log" ]; then grep -c "^$1" "$P/.ai-workflow/rec.log" || true; else echo 0; fi; }
+gsum() { jq -r --arg g "$2" '.results[] | select(.gate == $g) | .summary' <<<"$1"; }
+
+t_tiers_scope_cache() {
+  command -v php >/dev/null 2>&1 || { skip "php not installed"; return; }
+  local rep rc
+  # a change outside any module with unit tests must not run the whole unit suite (it did before 1.8)
+  split_project; rm -rf "$P/app/code/Acme/Loyalty/Test/Integration"
+  mkdir -p "$P/app/design/frontend/Acme/hyva/templates"; echo '<p>x</p>' >"$P/app/design/frontend/Acme/hyva/templates/x.phtml"
+  rep="$(sc run-gates.sh --base main --json)"
+  eq "theme-only change: unit not run" "$(gstatus "$rep" unit)" SKIPPED
+  has "unit skip is not a gap" "$(gsum "$rep" unit)" "no applicable changed files"
+  eq "unit command not executed" "$(runs unit)" 0
+  eq "theme-only overall" "$(jq -r .overall <<<"$rep")" PASS_WITH_GAPS
+
+  # fast tier: unit and build run, slow gates are deferred (and a deferral is not a failure)
+  split_project; touch_calc
+  echo '<config/>' >"$P/app/code/Acme/Loyalty/etc/di.xml"
+  mkdir -p "$P/app/code/Acme/Loyalty/Model/ResourceModel"; printf '<?php\n' >"$P/app/code/Acme/Loyalty/Model/ResourceModel/Points.php"
+  echo "test('AC3: points in mini-cart', async () => {});" >"$P/tests/e2e/loyalty.spec.ts"
+  rep="$(sc run-gates.sh --base main --json --tier fast)"; rc=$?
+  eq "fast tier exit" "$rc" 0
+  eq "fast tier label" "$(jq -r .tier <<<"$rep")" fast
+  eq "unit ran" "$(gstatus "$rep" unit)" PASS
+  has "unit scoped to the changed module" "$(gsum "$rep" unit)" "app/code/Acme/Loyalty/Test/Unit"
+  eq "build ran" "$(gstatus "$rep" di_compile)" PASS
+  eq "integration deferred" "$(gstatus "$rep" integration)" DEFERRED
+  eq "frontend deferred" "$(gstatus "$rep" frontend)" DEFERRED
+  eq "deferred list" "$(jq -c '.deferred | sort' <<<"$rep")" '["frontend","integration"]'
+  eq "slow commands not executed" "$(runs integration)$(runs frontend)" 00
+  has "deferral disclosed" "$(cat "$P/.ai-workflow/ACME-300/test-results.md")" "Deferred to /mage:verify"
+  [ "$(jq '[.results[] | select(.seconds == null)] | length' <<<"$rep")" = 0 ] && ok || bad "every result needs seconds"
+
+  # full tier: slow gates run on this change's tests; the fast gates that passed on the same inputs are reused
+  rep="$(sc run-gates.sh --base main --json)"
+  eq "full tier nothing deferred" "$(jq -c .deferred <<<"$rep")" '[]'
+  eq "integration ran" "$(gstatus "$rep" integration)" PASS
+  has "integration got the module tests, relative to its cd" "$(gsum "$rep" integration)" "../../../app/code/Acme/Loyalty/Test/Integration"
+  has "frontend got this change's spec" "$(gsum "$rep" frontend)" "tests/e2e/loyalty.spec.ts"
+  has "unit reused" "$(gsum "$rep" unit)" "reused: inputs unchanged"
+  eq "unit executed once" "$(runs unit)" 1
+  eq "build executed once" "$(runs di_compile)" 1
+  eq "reused result flagged" "$(jq -r '.results[] | select(.gate == "unit") | .cached' <<<"$rep")" true
+  has "reuse disclosed in evidence" "$(cat "$P/.ai-workflow/ACME-300/test-results.md")" "| unit | yes | PASS | reused |"
+
+  # a browser-test edit re-runs the browser gate only
+  echo "// selector fix" >>"$P/tests/e2e/loyalty.spec.ts"
+  rep="$(sc run-gates.sh --base main --json)"
+  eq "frontend re-run after its test changed" "$(runs frontend)" 2
+  eq "integration not re-run" "$(runs integration)" 1
+  eq "build not re-run" "$(runs di_compile)" 1
+  # a production change invalidates every test gate; --no-cache always runs
+  echo >>"$P/app/code/Acme/Loyalty/Model/PointsCalculator.php"
+  sc run-gates.sh --base main --json >/dev/null
+  eq "production change re-runs unit" "$(runs unit)" 2
+  eq "production change re-runs integration" "$(runs integration)" 2
+  sc run-gates.sh --base main --json --no-cache >/dev/null
+  eq "--no-cache runs again" "$(runs unit)" 3
+  # a failure is never cached
+  : >"$P/.ai-workflow/fail-unit"; echo >>"$P/app/code/Acme/Loyalty/Model/PointsCalculator.php"
+  rep="$(sc run-gates.sh --base main --json)"; eq "unit fail" "$(gstatus "$rep" unit)" FAIL
+  rm -f "$P/.ai-workflow/fail-unit"
+  rep="$(sc run-gates.sh --base main --json)"; eq "failed gate runs again" "$(gstatus "$rep" unit)" PASS
+  hasnt "fresh result not marked reused" "$(gsum "$rep" unit)" "reused"
+
+  # --no-evidence (the /mage:implement check) leaves the ticket's evidence alone
+  cp "$P/.ai-workflow/ACME-300/gates.json" "$P/.ai-workflow/g.before"
+  echo >>"$P/app/code/Acme/Loyalty/Model/PointsCalculator.php"
+  sc run-gates.sh --base main --tier fast --no-evidence >/dev/null
+  cmp -s "$P/.ai-workflow/g.before" "$P/.ai-workflow/ACME-300/gates.json" && ok || bad "--no-evidence must not rewrite gates.json"
+
+  # scope full: the whole suite, as configured; budgets: a gate over its limit is ERROR, not a pass
+  split_project "$(jq -c '.quality_gates.scope = {unit: "full", integration: "full"}' <<<"$SPLIT_CONFIG")"; touch_calc
+  rep="$(sc run-gates.sh --base main --json --include integration)"
+  has "unit whole suite" "$(gsum "$rep" unit)" "whole suite (scope: full)"
+  eq "full-scope unit gets no path" "$(grep '^unit' "$P/.ai-workflow/rec.log")" "unit"
+  hasnt "full-scope integration gets no path" "$(grep '^integration' "$P/.ai-workflow/rec.log")" "Test/Integration"
+  split_project "$(jq -c '.testing.commands.unit = "sleep 5" | .quality_gates.budgets = {unit: 1} | .quality_gates.scope = {unit: "full"}
+                         | .quality_gates.exceptions += [{gate: "unit", reason: "x", approved_by: "lead@acme.test", expires: "'"$IN30"'"}]' <<<"$SPLIT_CONFIG")"; touch_calc
+  rep="$(sc run-gates.sh --base main --json)"
+  eq "over budget -> ERROR" "$(gstatus "$rep" unit)" ERROR
+  has "timeout named" "$(gsum "$rep" unit)" "timeout after 1s"
+
+  # a required test gate with nothing to run is a gap, never a silent pass; slow_gates is the project's choice
+  split_project "$(jq -c '.quality_gates.slow_gates = ["integration", "api_rest", "api_graphql", "frontend", "di_compile"]' <<<"$SPLIT_CONFIG")"
+  echo '<config/>' >"$P/app/code/Acme/Loyalty/etc/di.xml"; rm -rf "$P/app/code/Acme/Loyalty/Test/Unit"
+  printf '<?php\nclass Extra {}\n' >"$P/app/code/Acme/Loyalty/Model/Extra.php"
+  rep="$(sc run-gates.sh --base main --json --tier fast)"
+  eq "project moved the build to the slow tier" "$(gstatus "$rep" di_compile)" DEFERRED
+  eq "required unit gate without tests" "$(gstatus "$rep" unit)" SKIPPED
+  has "says tests are missing" "$(gsum "$rep" unit)" "required, but this change has no unit tests"
+  eq "missing tests fail the run" "$(jq -r .overall <<<"$rep")" FAIL
+}
+
+t_verify_phase() {
+  command -v php >/dev/null 2>&1 || { skip "php not installed"; return; }
+  local out r T=ACME-300
+  split_project; touch_calc
+  echo "test('AC2: points in mini-cart', async () => {});" >"$P/tests/e2e/loyalty.spec.ts"
+  spec_ac $T "AC2: Shopper sees the points in the mini-cart."
+  in_p git add specs; in_p git commit -qm "docs: AC2"
+  sc ticket.sh stage spec done >/dev/null; sc ticket.sh stage implementation in_progress >/dev/null; sc ticket.sh stage implementation done >/dev/null
+  ac_cover $T
+  sc run-gates.sh --base main --tier fast >/dev/null
+  out="$(sc ticket.sh stage testing done 2>&1)"; eq "AC2 needs an entry" "$?" 1; has "AC2 named" "$out" "AC2: no entry"
+  jq '.criteria += [{ac: "AC2", tests: [], deferred: "later"}]' "$P/.ai-workflow/$T/ac-coverage.json" >"$P/.ai-workflow/c" && mv "$P/.ai-workflow/c" "$P/.ai-workflow/$T/ac-coverage.json"
+  out="$(sc ticket.sh stage testing done 2>&1)"; eq "a vague deferral is refused" "$?" 1; has "deferral format" "$out" "deferred must read"
+  jq '.criteria[1].deferred = "browser: shopper sees points in the mini-cart"' "$P/.ai-workflow/$T/ac-coverage.json" >"$P/.ai-workflow/c" && mv "$P/.ai-workflow/c" "$P/.ai-workflow/$T/ac-coverage.json"
+  sc ticket.sh stage testing done >/dev/null; eq "testing done with a deferred browser criterion" "$?" 0
+  out="$(sc ticket.sh status)"
+  has "status shows deferred gates" "$out" "verify needed (after review): gates deferred to after review: frontend"
+  has "status shows deferred criteria" "$out" "AC2 (browser: shopper sees points in the mini-cart)"
+  for f in review.md diff-review.md security-review.md; do printf '%s' "$FINDINGS_OK" >"$P/.ai-workflow/$T/$f"; done
+  sc ticket.sh stage review done >/dev/null
+  has "verify is the next command" "$(sc ticket.sh status)" "next: /mage:verify $T"
+  hasnt "verify not auto-skipped while needed" "$(cat "$P/specs/$T.md")" "| verify | skipped |"
+  out="$(sc ticket.sh require pr 2>&1)"; eq "pr needs verify" "$?" 1; has "names verify" "$out" "/mage:verify $T"
+  r="$(sc pr-preflight.sh --base main --json)"
+  has "preflight: deferred gates block" "$(jq -c .blockers <<<"$r")" "Gates deferred to after review have not run: frontend"
+  has "preflight: deferred criteria block" "$(jq -c .blockers <<<"$r")" "AC2: its test is still deferred"
+  out="$(sc ticket.sh stage verify skipped 2>&1)"; eq "verify cannot be skipped while needed" "$?" 1
+  out="$(sc ticket.sh stage verify done 2>&1)"; eq "verify done needs the slow gates" "$?" 1; has "verify refusal" "$out" "deferred to after review have not run"
+  # /mage:verify: test files only, then the full gate set once
+  grant verify $T
+  eq "verify may write a browser test" "$(file_dec Write tests/e2e/loyalty.spec.ts)" allow
+  eq "verify may not change production code" "$(file_dec Edit app/code/Acme/Loyalty/Model/PointsCalculator.php)" deny
+  sc ticket.sh stage verify in_progress >/dev/null
+  sc run-gates.sh --base main >/dev/null
+  out="$(sc ticket.sh stage verify done 2>&1)"; eq "verify done needs the deferred criterion tested" "$?" 1; has "still deferred" "$out" "AC2: its test is still deferred"
+  jq '.criteria[1] = {ac: "AC2", tests: [{file: "tests/e2e/loyalty.spec.ts", name: "AC2: points in mini-cart", type: "browser"}]}' "$P/.ai-workflow/$T/ac-coverage.json" >"$P/.ai-workflow/c" && mv "$P/.ai-workflow/c" "$P/.ai-workflow/$T/ac-coverage.json"
+  sc ticket.sh stage verify done >/dev/null; eq "verify done" "$?" 0
+  eq "unit not re-run by verify" "$(runs unit)" 1
+  r="$(sc pr-preflight.sh --base main --json)"; eq "ready after verify" "$(jq -r .ready <<<"$r")" true
+  sc ticket.sh require pr >/dev/null; eq "pr allowed after verify" "$?" 0
+  # a fix after verify: testing again makes verify stale and needed again
+  echo >>"$P/app/code/Acme/Loyalty/Model/PointsCalculator.php"
+  sc ticket.sh stage implementation in_progress >/dev/null; sc ticket.sh stage implementation done >/dev/null
+  sc run-gates.sh --base main --tier fast >/dev/null
+  sc ticket.sh stage testing done >/dev/null
+  has "verify stale after a fix" "$(sc ticket.sh status)" "verify          stale"
+  out="$(sc ticket.sh require pr 2>&1)"; eq "pr blocked again" "$?" 1
+
+  # nothing deferred: verify is skipped by the script and the PR is not held up
+  gates_project; touch_calc
+  sc ticket.sh stage spec done >/dev/null; sc ticket.sh stage implementation in_progress >/dev/null; sc ticket.sh stage implementation done >/dev/null
+  ac_cover $T; sc run-gates.sh --base main --tier fast >/dev/null
+  sc ticket.sh stage testing done >/dev/null
+  for f in review.md diff-review.md security-review.md; do printf '%s' "$FINDINGS_OK" >"$P/.ai-workflow/$T/$f"; done
+  sc ticket.sh stage review done >/dev/null
+  has "verify skipped when nothing was deferred" "$(cat "$P/specs/$T.md")" "| verify | skipped |"
+  has "next is the PR" "$(sc ticket.sh status)" "next: /mage:pr $T"
+  sc ticket.sh require pr >/dev/null; eq "pr allowed without verify" "$?" 0
+  eq "locked on" "$(err_paths "$(resolve '{"stages":{"verify":{"enabled":false}}}')")" "stages.verify.enabled"
+}
+
+t_readiness_timing() {
+  local out
+  # host tools only, nothing slow: ready
+  new_project "$(jq -c '.testing.commands = {unit: "sh -c true"}' <<<"$BASE_CONFIG")"
+  out="$(sc test-readiness.sh --tier fast)"; eq "fast tier ready" "$?" 0; has "ready line" "$out" "READY"
+  # a tool that is not installed, a runtime that does not answer, a store that does not answer, no test database
+  new_project "$(jq -c '.runtime = {exec_prefix: "mage-no-such-runtime exec", start_command: "warden env up"}
+    | .testing = {commands: {unit: "vendor/bin/phpunit -c x", integration: "cd dev/tests/integration && ../../../vendor/bin/phpunit {tests}", frontend: "npx playwright test {tests}"},
+                  browser: {framework: "playwright", base_url: "http://127.0.0.1:9", test_dir: "tests/e2e"}}' <<<"$BASE_CONFIG")"
+  out="$(sc test-readiness.sh --tier fast)"; eq "fast tier not ready" "$?" 1
+  has "runtime named" "$out" "FAIL runtime"; has "start hint" "$out" "start it: warden env up"
+  has "missing tool named" "$out" "vendor/bin/phpunit is missing"
+  hasnt "fast tier does not need the store" "$out" "store:"
+  has "no repair" "$out" "Do not repair the environment"
+  out="$(sc test-readiness.sh --tier full)"; eq "full tier not ready" "$?" 1
+  if command -v curl >/dev/null 2>&1; then has "store named" "$out" "FAIL store: http://127.0.0.1:9 does not answer"; else skip "curl not installed"; fi
+  has "test database named" "$out" "FAIL database"
+  eq "json form" "$(sc test-readiness.sh --tier full --json | jq -r .ready)" false
+  # a waived gate is a disclosed gap, not a readiness failure
+  new_project "$(jq -c --argjson w "$(waiver unit)" '.testing.commands = {unit: "vendor/bin/phpunit -c x"} | .quality_gates.exceptions = [$w]' <<<"$BASE_CONFIG")"
+  sc test-readiness.sh --tier fast >/dev/null; eq "waived tool does not block" "$?" 0
+
+  # command timing in the audit log, and the per-phase timing report
+  new_project; sc ticket.sh start ACME-77 >/dev/null
+  hook phase-grant '{"hook_event_name":"UserPromptExpansion","expansion_type":"slash_command","command_source":"plugin","session_id":"s1","command_name":"mage:test","command_args":"ACME-77"}' >/dev/null
+  hook pre-bash '{"tool_name":"Bash","session_id":"s1","tool_use_id":"toolu_T1","tool_input":{"command":"ls"}}' >/dev/null
+  [ -f "$P/.ai-workflow/.starts/toolu_T1" ] && ok || bad "start time not noted"
+  echo $(( $(date +%s) - 7 )) >"$P/.ai-workflow/.starts/toolu_T1"
+  hook audit '{"hook_event_name":"PostToolUse","tool_name":"Bash","session_id":"s1","tool_use_id":"toolu_T1","tool_input":{"command":"ls"}}' >/dev/null
+  out="$(tail -1 "$P/.ai-workflow/audit.jsonl")"
+  [ "$(jq -r '.seconds >= 7 and .seconds < 60' <<<"$out")" = true ] && ok || bad "audit seconds missing: $out"
+  [ -f "$P/.ai-workflow/.starts/toolu_T1" ] && bad "start marker not removed" || ok
+  out="$(sc ticket.sh timing)"
+  has "timing lists the phase" "$out" "testing"
+  has "timing header" "$out" "active min"
 }
 
 # ============================================================================ managed floor (permission rules + OS sandbox)
@@ -1167,6 +1376,9 @@ run phase_addons t_phase_addons
 run phase_addon_structure t_phase_addon_structure
 run managed_floor t_managed_floor
 run large_inputs t_large_inputs
+run tiers_scope_cache t_tiers_scope_cache
+run verify_phase t_verify_phase
+run readiness_timing t_readiness_timing
 run structure t_structure
 
 echo

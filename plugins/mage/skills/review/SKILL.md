@@ -24,6 +24,9 @@ None of them sees the others' output.
 - **`mage:diff-reviewer`** (spec conformance): give it `specs/$0.md`, `diff.patch`, `changed-files.txt`, `unplanned-files.txt`,
   `test-results.md`, `ac-coverage.json`, and the previous `diff-review.md` if any (say "re-review"). It checks that every change traces to the spec and
   looks for invented requirements, scope creep, hidden behaviour changes, missing work and test theater.
+  Tell it that gates marked `DEFERRED` and criteria marked `deferred` are not gaps: the slow tests (browser, integration, API) run in
+  `/mage:verify` after this review. It should judge whether each deferral is justified (the criterion really needs a slow test) and
+  flag a criterion deferred to a browser test that a unit test could prove.
 - **`mage:magento-code-reviewer`**: give it `diff.patch`, `changed-files.txt`, `specs/$0.md` (acceptance criteria, decisions, plan), `test-results.md`, the references dir `${CLAUDE_PLUGIN_ROOT}/skills/magento-standards/references/`, the project facts, and every file in `extensions.review_rules`. If a previous `review.md` exists, include it and say "re-review".
 - **`mage:security-reviewer`**: give it the diff, the changed files, `references/security.md`, the project's `compliance` and data policy, and the previous `security-review.md` if any.
   - If `review.security_review` is `on_risk`, run it only when `classify-risk.sh diff` returns medium or high, or when the diff touches controllers, webapi/graphql, templates, payment/checkout, customer data or uploads.
@@ -51,4 +54,5 @@ Do not fix anything in this phase. Reply with:
    - Scope findings (DR) have two legitimate fixes: remove the unplanned change, or, if it is really needed, update the spec
      with `/mage:spec $0 <why>`; the flow then restarts from `/mage:implement $0`, as intended.
    - Medium and low findings: fix them if cheap and in scope, otherwise add them to the spec's **Pending** section as follow-ups.
-3. **Next steps:** `/mage:pr $0` once no open blocking findings remain.
+3. **Next steps:** once no open blocking findings remain: `/mage:verify $0` (runs the deferred slow tests and gates once), then
+   `/mage:pr $0`. If `ticket.sh status` shows nothing was deferred, verify is skipped and the next step is `/mage:pr $0`.

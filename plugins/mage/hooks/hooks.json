@@ -66,7 +66,7 @@
     ],
     "UserPromptExpansion": [
       {
-        "matcher": "mage:spec|mage:implement|mage:test|mage:review|mage:pr|mage:docs|mage:onboard",
+        "matcher": "mage:spec|mage:implement|mage:test|mage:review|mage:verify|mage:pr|mage:docs|mage:onboard",
         "hooks": [
           {
             "type": "command",

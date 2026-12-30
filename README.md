@@ -11,14 +11,16 @@ everything that must not depend on AI judgement.
 
 ## What you get
 - One command per phase, run by the developer after reviewing the previous phase:
-  `/mage:spec` → `/mage:implement` → `/mage:test` → `/mage:review` → `/mage:pr` → `/mage:docs`.
+  `/mage:spec` → `/mage:implement` → `/mage:test` → `/mage:review` → `/mage:verify` → `/mage:pr` → `/mage:docs`.
   Phases run **only from typed commands**: a hook records each `/mage:` command the developer types, and the scripts and guards
   refuse phase work without it, so a normal prompt can't run a phase. Claude never chains phases. Each phase stops at a
   checkpoint and names the next command. Re-running a phase with feedback marks later phases stale.
 - No separate approval step: **running `/mage:implement` is the developer's approval** and locks the spec. If the spec changes
   afterwards, every later phase stops until `/mage:implement` is run again.
-- Tests are written **from the acceptance criteria**: every criterion gets a test that names it (browser tests for storefront
-  criteria when the project has Playwright/Cypress, which `/mage:onboard` offers to set up), and testing can't finish until all are covered.
+- Tests are written **from the acceptance criteria**, at the lowest level that proves each one, and split by cost: unit tests with
+  the code and the fast gates before review (`/mage:test`); browser tests per user flow, integration and API tests once after the
+  review (`/mage:verify`). The environment is checked first and never repaired by AI, a gate runs this change's tests rather than the
+  whole suite, and a passed gate is not run again while its inputs are unchanged.
 - One spec per ticket, `specs/<KEY>.md`, committed with the branch: phase state, requirement, analysis, decisions, technical plan,
   pending items, QA handoff and progress log. A lost session or a new developer resumes from it.
 - 6 specialist agents: Magento Architect, Developer, Test Engineer, and three read-only reviewers that run before every PR:

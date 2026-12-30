@@ -1,9 +1,9 @@
 ---
 name: implement
-description: Phase 2 of the Magento workflow - running it approves and locks the spec; implements the plan (all steps or the given step numbers) via the magento-developer agent, then stops for developer review.
+description: Phase 2 of the Magento workflow - running it approves and locks the spec; implements the plan (all steps or the given step numbers) with its unit tests via the magento-developer agent, runs the fast check, then stops for developer review.
 argument-hint: <TICKET-KEY> [step numbers, e.g. 1-3] [feedback]
 disable-model-invocation: true
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh *)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-gates.sh *)
 ---
 
 # Phase 2 — Implementation for `$0`
@@ -26,8 +26,13 @@ Arguments: `$ARGUMENTS`. Run **this phase only**.
 Pass it:
 - the spec path `specs/$0.md` and the steps to do (the given numbers, otherwise all unticked steps in section 4);
 - the project facts (PHP version, frontend, exec prefix, conventions, strict_types);
-- the references dir `${CLAUDE_PLUGIN_ROOT}/skills/magento-standards/references/`;
+- the references dir `${CLAUDE_PLUGIN_ROOT}/skills/magento-standards/references/`, the plugin root and the effective `testing.commands`;
+- the acceptance criteria from section 1 (the agent names them in the unit tests it writes);
 - any developer feedback from the arguments.
+
+The agent writes the **unit tests with the code** (it has the context; a separate cold start in `/mage:test` costs more) and ends with
+the fast check `bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-gates.sh --tier fast --no-evidence`: static gates, unit tests and, when DI
+changed, the build. It fixes what the check reports in lines it added. Browser, integration and API tests are not written here.
 
 ## Project add-on steps
 Run these after the main work above and before the phase is marked done (marking it done ends this phase's grant).
@@ -44,16 +49,19 @@ Run these after the main work above and before the phase is marked done (marking
 - `git status --short`: every changed file must be in the spec's "Files likely to change" list or explained.
 - Tick each finished step in section 4 (`- [ ]` → `- [x]`). Ticking does not count as a spec change. Change nothing else in the spec.
 - Post-edit hook failures must be fixed before you finish.
-- If DI or constructors changed, run the configured `di_compile` command through the exec prefix. Report the real result, or "NOT RUN: <reason>".
+- Show the result of the agent's fast check (`run-gates.sh --tier fast --no-evidence`), or "NOT RUN: <reason>". If it was not run, run it now.
+  A gate that fails on this change's own lines is fixed in this phase. The check is not evidence: `/mage:test` records the evidence.
+- Save the agent's hand-off notes for the test engineer to `.ai-workflow/$0/test-handoff.md` (criteria without a unit test, which
+  need a browser / integration / API test, the user flows and the test data). `/mage:test` and `/mage:verify` read it.
 - If all steps are done: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh stage implementation done --note "<n> files"`.
   If only some steps were done: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh stage implementation in_progress --note "steps <done> of <total>; next: <step>"`, so the next session or developer knows where to continue.
 
 ## 4. STOP — phase checkpoint
-Do not write tests or run the review. Reply with:
-1. **Summary:** steps completed, files changed (`git diff --stat`), commands run with their exit codes.
+Do not complete the test coverage or run the review. Reply with:
+1. **Summary:** steps completed, files changed (`git diff --stat`), unit tests written, the fast check's result, commands run with their exit codes.
 2. **Please review:** the diff (`git diff`), especially anything outside the plan. Don't commit yet; commits happen in `/mage:pr`.
 3. **Next steps:**
    - more steps or fixes: `/mage:implement $0 <steps or feedback>`
    - to continue: `/mage:test $0`
 
-Never claim that tests pass in this phase.
+Report the fast check as a check, not as test evidence: the evidence is recorded by `/mage:test`.

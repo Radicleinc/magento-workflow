@@ -12,10 +12,16 @@
 #   ticket.sh stage <phase> <done|skipped|failed|in_progress> [--note "..."]
 #                                    marking a phase re-opens (status "stale") later phases that were already done
 #   ticket.sh capture-diff [--base REF]   diff.patch + changed-files.txt for the read-only reviewers
+#   ticket.sh timing [<TICKET>]      where the time went: runs and active minutes per phase (audit log), seconds per gate
 #   ticket.sh close
 #
-# Phases (state model): spec implementation testing review pr docs
+# Phases (state model): spec implementation testing review verify pr docs
 # Phase status: pending -> in_progress -> done | failed | skipped; done -> stale when an earlier phase changes.
+#
+# testing runs the fast checks before review (static gates, unit tests, build). verify runs once after review: the slow
+# gates (integration, API, browser) and the tests of acceptance criteria that were deferred to it. verify is decided by the
+# evidence, not by a claim: it is needed while gates.json lists deferred gates or ac-coverage.json lists deferred criteria,
+# and it is marked "skipped" by this script when nothing was deferred.
 #
 # Phase commands only: start/require/stage/capture-diff need the phase grant that the UserPromptExpansion hook writes
 # when the developer TYPES /mage:<phase> <KEY>. Without it (a normal prompt) they refuse. Finishing a phase
@@ -27,7 +33,7 @@
 . "$(dirname "$0")/lib/common.sh"
 mage_require_deps
 
-PHASES="spec implementation testing review pr docs"
+PHASES="spec implementation testing review verify pr docs"
 CMD="${1:-}"; shift || true
 PROJ="$(mage_project_dir)"
 EFF="$(mage_eff "$PROJ")"
@@ -128,6 +134,7 @@ case "$CMD" in
     for f in spec-lock.json test-results.md ac-coverage.json review.md security-review.md pr.md; do
       if [ -f "$TDIR/$f" ]; then echo "  [x] $ADN/$TICKET/$f"; else echo "  [ ] $ADN/$TICKET/$f"; fi
     done
+    mage_verify_needed "$TDIR" | sed 's#^#  verify needed (after review): #' 
     if [ "$TICKET" = "$(mage_current_ticket "$PROJ" "$EFF")" ]; then
       echo "  spec: $(jq -r .message <<<"$(lock_status)")"
     else
@@ -146,6 +153,11 @@ case "$CMD" in
       phase_enabled "$ph" || continue
       [ "$TARGET" = docs ] && [ "$ph" = pr ] && continue   # docs may be written before or after the PR
       st="$(phase_status "$ph")"
+      # verify is decided by the evidence: nothing deferred = nothing to verify, whatever the state table says
+      if [ "$ph" = verify ]; then
+        if [ -z "$(mage_verify_needed "$TDIR")" ]; then continue; fi
+        [ "$st" = "done" ] || { MISSING="$MISSING $ph($st)"; continue; }
+      fi
       [ "$st" = "done" ] || [ "$st" = "skipped" ] || MISSING="$MISSING $ph($st)"
     done
     if [ -n "$MISSING" ]; then
@@ -154,7 +166,7 @@ case "$CMD" in
       echo "Run /mage:$(next_cmd "$FIRST") $TICKET first (review its output before continuing)." >&2
       exit 1
     fi
-    case "$TARGET" in testing|review|pr|docs) lock_check ;; esac
+    case "$TARGET" in testing|review|verify|pr|docs) lock_check ;; esac
     echo "OK: $TICKET is ready for $TARGET." ;;
 
   stage)
@@ -166,6 +178,9 @@ case "$CMD" in
     if { [ "$PH" = "testing" ] || [ "$PH" = "review" ]; } && [ "$ST" = "skipped" ]; then
       echo "The $PH phase is mandatory and cannot be skipped." >&2; exit 1
     fi
+    if [ "$PH" = "verify" ] && [ "$ST" = "skipped" ] && [ -n "$(mage_verify_needed "$TDIR")" ]; then
+      echo "verify cannot be skipped: $(mage_verify_needed "$TDIR" | tr '\n' ';')" >&2; exit 1
+    fi
     [ -f "$SPEC" ] || { echo "No spec at $SDN/$TICKET.md. Run ticket.sh start $TICKET first." >&2; exit 1; }
     grant_check "$PH" "$TICKET"
     case "$PH" in
@@ -174,7 +189,7 @@ case "$CMD" in
         if [ "$ST" = "in_progress" ] && { [ ! -f "$(lock_file)" ] || [ "$(jq -r '.grant_at // ""' "$(lock_file)")" != "$(jq -r '.id // .granted_at // ""' <<<"$(mage_grant "$PROJ" "$EFF")")" ]; }; then
           write_lock
         else lock_check; fi ;;
-      testing|review|pr|docs) lock_check ;;
+      testing|review|verify|pr|docs) lock_check ;;
     esac
     # "done" is a claim about evidence, so the script checks the evidence - a skill instruction alone is not enough
     if [ "$ST" = "done" ]; then
@@ -183,8 +198,14 @@ case "$CMD" in
         testing)
           PROB="$(mage_gate_evidence_problem "$PROJ" "$EFF" "$TDIR" "$BASE_REF")"
           [ -z "$PROB" ] || { echo "Refusing testing -> done: $PROB. Run /mage:test (run-gates.sh) and fix failures first." >&2; exit 1; }
-          PROB="$(mage_ac_coverage_problem "$PROJ" "$TDIR" "$SPEC")"
+          # before review a criterion may be deferred to /mage:verify (browser, integration, api); verify and the PR preflight require all
+          PROB="$(mage_ac_coverage_problem "$PROJ" "$TDIR" "$SPEC" 0)"
           [ -z "$PROB" ] || { echo "Refusing testing -> done: acceptance criteria not covered by tests: $PROB." >&2; exit 1; } ;;
+        verify)
+          PROB="$(mage_gate_evidence_problem "$PROJ" "$EFF" "$TDIR" "$BASE_REF" 1)"
+          [ -z "$PROB" ] || { echo "Refusing verify -> done: $PROB. Run the full gate set in /mage:verify (run-gates.sh without --tier) and fix failures first." >&2; exit 1; }
+          PROB="$(mage_ac_coverage_problem "$PROJ" "$TDIR" "$SPEC" 1)"
+          [ -z "$PROB" ] || { echo "Refusing verify -> done: acceptance criteria not covered by tests: $PROB." >&2; exit 1; } ;;
         review)
           MISSING=""
           for R in review.md diff-review.md; do [ -f "$TDIR/$R" ] || MISSING="$MISSING $R"; done
@@ -199,6 +220,14 @@ case "$CMD" in
     NOW="$(mage_now)"
     WHO="$(git -C "$PROJ" config user.name 2>/dev/null || true)"
     NEW="$(mage_jq -c --arg p "$PH" --arg s "$ST" --arg n "$NOTE" --arg now "$NOW" 'include "mage"; set_stage($p; $s; $n; $now)' <<<"$(stages)")"
+    # keep the verify row in line with the evidence: needed again -> pending; review passed with nothing deferred -> skipped
+    if phase_enabled verify; then
+      NEW="$(jq -c --arg vn "$(mage_verify_needed "$TDIR")" --arg now "$NOW" '(.verify.status // "pending") as $v
+        | if $vn != "" and $v == "skipped" then .verify = {status: "pending", at: $now, note: "needed: tests or gates were deferred to after review"}
+          elif $vn == "" and .review.status == "done" and ($v == "pending" or $v == "stale") then
+            .verify = {status: "skipped", at: $now, note: "nothing was deferred to after review"}
+          else . end' <<<"$NEW")"
+    fi
     LINE="- $NOW $PH: $ST${NOTE:+ - $NOTE}${WHO:+ ($WHO)}"
     write_spec "$NEW" "$LINE"
     # a finished phase consumes the grant: the next phase needs its own typed command
@@ -222,8 +251,34 @@ case "$CMD" in
     U="$(grep -c . "$TDIR/unplanned-files.txt" || true)"
     echo "Captured diff against ${REF:0:12} ($BASE): $N file(s) -> $ADN/$TICKET/diff.patch; $U not listed in the spec's plan -> unplanned-files.txt" ;;
 
+  timing)
+    if [ -n "${1:-}" ]; then set_ticket "$1"; else need_ticket; fi
+    echo "Timing for $TICKET (active time: gaps over 30 min between logged steps are not counted)"
+    if [ -f "$ADIR/audit.jsonl" ]; then
+      jq -R -s -r --arg t "$TICKET" '
+        def secs: (.[0:19] + "Z") | fromdateiso8601;
+        [ split("\n")[] | select(length > 0) | (try fromjson catch null) | select(. != null and .ticket == $t and .ts != null) ]
+        | reduce .[] as $e ({cur: null, prev: null, ph: {}};
+            ($e.ts | secs) as $ts
+            | if $e.event == "PhaseCommand" then .cur = $e.phase | .prev = $ts | .ph[$e.phase].runs += 1
+              elif .cur == null then .
+              else (.cur) as $c | ($ts - (.prev // $ts)) as $gap
+                | (if $gap <= 1800 and $gap > 0 then .ph[$c].active += $gap else . end)
+                | .ph[$c].commands += ($e.seconds // 0) | .prev = $ts
+              end)
+        | .ph as $ph
+        | "  phase            runs  active min  in commands (min)",
+          (["spec", "implementation", "testing", "review", "verify", "pr", "docs"][] | select($ph[.] != null) | . as $p
+            | "  \(($p + "                ")[0:16]) \((($ph[$p].runs // 0 | tostring) + "    ")[0:4])  \((((($ph[$p].active // 0) / 6 | round) / 10 | tostring) + "          ")[0:10])  \(((($ph[$p].commands // 0) / 6 | round) / 10))")' \
+        "$ADIR/audit.jsonl"
+    else echo "  no audit log at $ADN/audit.jsonl"; fi
+    if [ -f "$TDIR/gates.json" ]; then
+      echo "  last gate run ($(jq -r '.tier // "full"' "$TDIR/gates.json") tier):"
+      jq -r '.results[] | "    \((.gate + "                    ")[0:20]) \(.status + "        " | .[0:9]) \(if .cached then "reused" else "\(.seconds // 0)s" end)"' "$TDIR/gates.json"
+    fi ;;
+
   close)
     if [ -f "$ADIR/current" ]; then T="$(cat "$ADIR/current")"; rm -f "$ADIR/current"; echo "Closed active ticket $T. Spec and artifacts kept."; fi ;;
 
-  *) echo "usage: ticket.sh start|status|require|stage|capture-diff|close ..." >&2; exit 1 ;;
+  *) echo "usage: ticket.sh start|status|require|stage|capture-diff|timing|close ..." >&2; exit 1 ;;
 esac

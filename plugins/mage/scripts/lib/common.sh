@@ -180,9 +180,10 @@ mage_ticket_state() {
 }
 
 # ac_coverage_problem <proj> <tdir> <spec> - empty when every acceptance criterion in the spec is covered by a test that
-# exists and names the criterion, or by a justified manual check (.ai-workflow/<T>/ac-coverage.json, written by /mage:test)
-mage_ac_coverage_problem() {
-  local proj="$1" tdir="$2" spec="$3" acs cov checks="[]" ac file ex mn
+# exists and names the criterion, or by a justified manual check (.ai-workflow/<T>/ac-coverage.json, written by /mage:test).
+# final=0 (/mage:test, before review) also accepts criteria deferred to /mage:verify; final=1 (default) does not.
+mage_ac_coverage_problem() { # proj tdir spec [final]
+  local proj="$1" tdir="$2" spec="$3" final="${4:-1}" acs cov checks="[]" ac file ex mn
   acs="$(mage_jq -R -s -c 'include "mage"; spec_acs' "$spec")"
   [ "$acs" = "[]" ] && { echo "the spec has no acceptance criteria (AC1, AC2 ...) to test against"; return; }
   [ -f "$tdir/ac-coverage.json" ] || { echo "ac-coverage.json is missing (every acceptance criterion needs a test)"; return; }
@@ -193,7 +194,23 @@ mage_ac_coverage_problem() {
     case "$file" in /*|*..*) ;; *) if [ -f "$proj/$file" ]; then ex=true; grep -qF "$ac" "$proj/$file" && mn=true; fi ;; esac
     checks="$(jq -c --arg a "$ac" --arg f "$file" --argjson e "$ex" --argjson m "$mn" '. + [{ac: $a, file: $f, exists: $e, mentions: $m}]' <<<"$checks")"
   done < <(jq -r '.criteria[]? | .ac as $a | (.tests // [])[] | [$a, .file] | @tsv' <<<"$cov")
-  mage_jq -n -r --argjson a "$acs" --argjson c "$cov" --argjson k "$checks" 'include "mage"; ac_coverage_problems($a; $c; $k) | join("; ")'
+  mage_jq -n -r --argjson a "$acs" --argjson c "$cov" --argjson k "$checks" --argjson fin "$([ "$final" = 0 ] && echo false || echo true)" \
+    'include "mage"; ac_coverage_problems($a; $c; $k; $fin) | join("; ")'
+}
+
+# what was deferred to /mage:verify (after review): slow gates the /mage:test run did not execute, and acceptance criteria
+# whose browser/integration/api test is not written yet. Prints one line per kind; empty = nothing to verify.
+mage_verify_needed() { # tdir
+  local tdir="$1" g a
+  if [ -f "$tdir/gates.json" ]; then
+    g="$(jq -r '(.deferred // []) | join(", ")' "$tdir/gates.json" 2>/dev/null)"
+    [ -n "$g" ] && echo "gates deferred to after review: $g"
+  fi
+  if [ -f "$tdir/ac-coverage.json" ]; then
+    a="$(mage_jq -r 'include "mage"; ac_deferred(.) | join(", ")' "$tdir/ac-coverage.json" 2>/dev/null)"
+    [ -n "$a" ] && echo "acceptance criteria with a deferred test: $a"
+  fi
+  return 0
 }
 
 # lexical path normalisation (target may not exist yet)
@@ -273,13 +290,16 @@ mage_diff_fingerprint() { # proj base audit_dir_name spec_dir_name
 }
 
 # gate evidence usable for "testing done": exists, matches the current diff, not FAIL. Prints the problem, or nothing.
-mage_gate_evidence_problem() { # proj eff tdir base
+mage_gate_evidence_problem() { # proj eff tdir base [final: 1 = no gate may still be deferred to /mage:verify]
   local g fp
   [ -f "$3/gates.json" ] || { echo "no quality-gate evidence (run run-gates.sh)"; return; }
   g="$(cat "$3/gates.json")"
   fp="$(mage_diff_fingerprint "$1" "$4" "$(mage_audit_dir_name "$2")" "$(mage_spec_dir_name "$2")")"
   [ "$(jq -r .diff_fingerprint <<<"$g")" = "$fp" ] || { echo "quality-gate evidence is stale (code changed after the gates ran)"; return; }
-  [ "$(jq -r .overall <<<"$g")" != "FAIL" ] || echo "quality gates FAILED: $(jq -r '[.results[] | select(.status == "FAIL" or (.required and (.status | IN("PASS","WARN") | not))) | .gate] | join(", ")' <<<"$g")"
+  if [ "${5:-0}" = 1 ] && [ "$(jq -r '(.deferred // []) | length' <<<"$g")" != 0 ]; then
+    echo "gates deferred to after review have not run: $(jq -r '.deferred | join(", ")' <<<"$g")"; return
+  fi
+  [ "$(jq -r .overall <<<"$g")" != "FAIL" ] || echo "quality gates FAILED: $(jq -r '[.results[] | select(.status == "FAIL" or (.required and (.status | IN("PASS","WARN","DEFERRED") | not))) | .gate] | join(", ")' <<<"$g")"
 }
 
 # ---------------------------------------------------------------- project-runtime checks (hook + gates share these)
@@ -334,3 +354,16 @@ mage_xml_check() { # proj eff relpath
 }
 
 mage_now() { date +"%Y-%m-%dT%H:%M:%S%z"; }
+
+# mage_timeout <seconds> <cmd...> - run with a time limit; exit 124 on timeout (like GNU timeout). Uses timeout/gtimeout,
+# else perl (stock macOS has neither timeout binary), else runs without a limit.
+MAGE_TIMEOUT_PERL='my $t = shift @ARGV; my $pid = fork(); if (!$pid) { exec @ARGV or exit 127; }
+local $SIG{ALRM} = sub { kill "TERM", $pid; sleep 2; kill "KILL", $pid; exit 124; };
+alarm $t; waitpid($pid, 0); exit(($? & 127) ? 128 + ($? & 127) : $? >> 8);'
+mage_timeout() {
+  local s="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then timeout "$s" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$s" "$@"
+  elif command -v perl >/dev/null 2>&1; then perl -e "$MAGE_TIMEOUT_PERL" "$s" "$@"
+  else "$@"; fi
+}

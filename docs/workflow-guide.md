@@ -11,11 +11,13 @@ and what to do when something blocks you. Admins: see [governance.md](governance
                               analysis, decisions, technical plan;            questions, plan
                               says "spec ready - review, then implement"      (answer: /mage:spec KEY ...)
  /mage:implement KEY [steps]  = your approval: locks the spec, codes the      git diff                      spec lock; hooks: no vendor/
-                              plan steps, ticks them                                                        secrets, php -l
- /mage:test KEY               writes a test per acceptance criterion          AC → test table, gate table   run-gates.sh records evidence;
-                              (browser tests for storefront ACs), runs gates  (what didn't run)             ac-coverage.json is checked
+                              plan steps with their unit tests, fast check                                  secrets, php -l
+ /mage:test KEY               fast checks: completes unit tests per AC,       AC → test table, gate table   test-readiness.sh first;
+                              static gates, build; defers slow tests          (what ran, what is deferred)  run-gates.sh --tier fast
  /mage:review KEY             3 read-only reviewers: spec conformance,        findings + AC coverage        unplanned-files.txt (scope)
                               Magento code quality, security
+ /mage:verify KEY             slow checks, once: browser tests per user flow, AC → test table, gate table   test-readiness.sh (store up?);
+                              integration/API tests, full gate run                                          run-gates.sh; skipped if nothing deferred
  /mage:pr KEY                 QA handoff into the spec, commits (your OK),    PR text                       pr-preflight.sh go/no-go
                               PR description, optional draft PR
  /mage:docs KEY               README / API / config / ADR where warranted     docs                          ─
@@ -48,11 +50,12 @@ Claude stops at the end of every phase with a **checkpoint**: what it did, what 
 | # | Command | Produces | You review | Then |
 |---|---|---|---|---|
 | 1 | `/mage:spec KEY [ticket text or URL]` | `specs/KEY.md`: requirement, ACs, analysis, decisions, technical plan, risk level. Ends with "the spec is ready; review it and, if you approve, run `/mage:implement KEY`" | ACs, open questions (answer with `/mage:spec KEY <answers>`), approach, DB, BC, test plan. High risk: have your tech lead read it. Commit the spec | `/mage:implement KEY` |
-| 2 | `/mage:implement KEY [steps]` | Spec lock (your approval), code changes (uncommitted) | `git diff` | `/mage:test KEY` |
-| 3 | `/mage:test KEY [--include …]` | A test per acceptance criterion (`ac-coverage.json`), `test-results.md` (real gate evidence) | AC → test table; gate table; which gates didn't run | `/mage:review KEY` |
-| 4 | `/mage:review KEY` | `diff-review.md` (spec conformance + AC coverage), `review.md`, `security-review.md` | Triage the findings (fix / accept / false-positive) | `/mage:pr KEY` |
-| 5 | `/mage:pr KEY [--create-draft]` | Preflight, commits (after your OK), `pr.md` | The PR text | `/mage:docs KEY` |
-| 6 | `/mage:docs KEY` | Docs where warranted | The docs | done |
+| 2 | `/mage:implement KEY [steps]` | Spec lock (your approval), code changes with their unit tests (uncommitted), the fast check's result | `git diff` | `/mage:test KEY` |
+| 3 | `/mage:test KEY [--include …]` | Fast checks before review: unit tests completed per acceptance criterion, static gates, build. `ac-coverage.json` (each criterion: a test, a deferred slow test, or a manual reason), `test-results.md` | AC → test table; gate table; what is deferred to verify | `/mage:review KEY` |
+| 4 | `/mage:review KEY` | `diff-review.md` (spec conformance + AC coverage), `review.md`, `security-review.md` | Triage the findings (fix / accept / false-positive) | `/mage:verify KEY` (or `/mage:pr KEY` when nothing was deferred) |
+| 5 | `/mage:verify KEY` | Slow checks, once, after the review passed: browser tests per user flow, integration/API tests, the full gate run. Skipped by the workflow when nothing was deferred | AC → test table; gate table | `/mage:pr KEY` |
+| 6 | `/mage:pr KEY [--create-draft]` | Preflight, commits (after your OK), `pr.md` | The PR text | `/mage:docs KEY` |
+| 7 | `/mage:docs KEY` | Docs where warranted | The docs | done |
 
 **Changing a phase's output:** run the same command again with feedback, for example `/mage:spec NWO-12 use an observer, not a plugin`.
 Claude revises the artifact and marks later phases `stale`, so they must be re-run. If implementation had started, the changed spec
@@ -70,7 +73,32 @@ file and Bash guards check it: code edits need `/mage:implement`, test files `/m
 (later phases may only tick steps or fill Pending / QA handoff), docs `/mage:docs`. Finishing a phase uses up the grant. Without a
 grant, Claude can still read, explain and answer questions, but it can't change the project.
 
-**Fix loop after review:** `/mage:implement KEY fix CR-1, SEC-2`, then `/mage:test KEY`, then `/mage:review KEY` (which re-reviews and verifies the fixes), then `/mage:pr KEY`.
+**Fix loop after review:** `/mage:implement KEY fix CR-1, SEC-2`, then `/mage:test KEY`, then `/mage:review KEY` (which re-reviews and verifies the fixes), then `/mage:verify KEY` and `/mage:pr KEY`.
+The loop is cheap on purpose: `/mage:test` runs only the fast checks, touches only the tests the fix affects, and reuses the result of
+every gate whose inputs did not change. The slow tests wait for `/mage:verify`, so they run once, on code the reviewers accepted.
+
+## Why testing is split around the review
+A review finding or a spec change sends a ticket back through testing. When testing included the browser suite, each round cost a full
+slow run. So the work is split by cost:
+
+| | `/mage:implement` | `/mage:test` (before review) | `/mage:verify` (once, after review) |
+|---|---|---|---|
+| Tests written | unit tests, with the code | missing unit tests and negative cases | browser tests (one per user flow), integration, API |
+| Gates run | fast check, not recorded as evidence | `--tier fast`: lint, XML, secrets, forbidden patterns, phpcs, phpstan, unit, `di_compile` | everything; fast gates with unchanged inputs are reused |
+| Environment needed | runtime | runtime | runtime **and** the local store |
+
+Rules that keep it fast:
+- **Environment first.** `/mage:test` and `/mage:verify` run `test-readiness.sh` before anything else. If the runtime or the store does
+  not answer they stop and tell you what to start. Claude does not repair an environment: no containers, proxies, DNS, certificates,
+  database imports or alternative store URLs.
+- **Lowest level that proves it.** A criterion proven by a unit test gets no browser test. Browser tests cover user flows
+  (`testing.browser.policy: per_flow`), so one test proves all the criteria of a journey.
+- **This change's tests, not the whole suite.** A test gate runs the changed modules' tests and the changed browser specs. Full
+  regression suites are CI's job; the PR says so. A project without CI for a suite sets `quality_gates.scope.<gate>: "full"`.
+- **No repeated work.** A gate that passed is reused while its inputs are unchanged (the report says "reused" and when it really ran).
+- **Stop instead of looping.** After two failed fixes of the same test or gate Claude stops and reports. Gates have time budgets.
+- **Reproducible test data.** Tests use fixtures (`testing.fixtures.setup`), never hand edits to the development database.
+- `/mage:status KEY` shows where the time went: runs and active minutes per phase, seconds per gate.
 
 **Project add-on steps:** a project can add steps to any phase with `.claude/mage/phases/<phase>.md`, and run project skills in a
 phase with `extensions.phase_skills`. The phase runs them after its main work, before it is marked done, and says which ran.
@@ -129,9 +157,11 @@ audit log. For a high-risk spec, have your tech lead read it first; the PR revie
 - `/mage:onboard` checks for Playwright or Cypress. If it finds one, it asks you to confirm the run command and the local store URL.
   If it finds none, it asks you to choose: **Playwright (recommended)**, Cypress, or not now. It shows the install commands and runs
   them only after your OK. The decision is stored in `testing.browser`, the command in `testing.commands.frontend`.
-- `/mage:test` writes tests **from the acceptance criteria**: at least one per criterion, named after it (`AC1: …`). Criteria a shopper
-  sees get a browser test when the project has a browser framework. The result is `ac-coverage.json`, and testing can't be marked done
-  until every criterion is covered (or has a written reason why it is checked manually).
+- Tests come **from the acceptance criteria**: every criterion gets a test that names it (`AC1: …`), at the lowest level that proves it.
+  A criterion that needs a browser is marked `"deferred": "browser: <flow>"` in `ac-coverage.json` by `/mage:test`, and `/mage:verify`
+  writes one browser test per user flow after the review. Testing can't be marked done until every criterion has a test, a deferred
+  slow test or a written reason why it is checked manually; verify and the PR preflight accept no remaining deferral.
+- `/mage:verify` uses only the configured `testing.browser.base_url`. If the store does not answer there, it stops.
 - If the project declined browser testing, storefront criteria get manual QA steps (in `ac-coverage.json` and the PR).
 - Claude in Chrome is **not** used as a test gate (see `docs/architecture.md` for why).
 
@@ -175,6 +205,11 @@ See [usage-examples.md](usage-examples.md).
 | "STOP: the spec changed after /mage:implement started" | Sections 1–4 of the spec changed after implementation began | Check the change, then run `/mage:implement KEY` to restart from implementation |
 | "Refusing testing -> done: acceptance criteria not covered" | An AC has no test naming it, or the test file is missing | `/mage:test KEY <which AC is missing>` |
 | Preflight: evidence is STALE | Code changed after `/mage:test` | Run `/mage:test KEY` again, then `/mage:review KEY` |
+| "Test environment … NOT READY" | The runtime, the store URL, the test database or the browser test dependencies are not available | Do what the `fix:` line says (usually start the environment), then type the phase command again. Claude will not repair it |
+| Preflight: "Gates deferred to after review have not run" / "its test is still deferred" | `/mage:verify` has not run since the last `/mage:test` | `/mage:verify KEY` |
+| A gate shows `DEFERRED` | It is a slow gate and this was the fast run | Nothing to fix: it runs in `/mage:verify KEY` |
+| A gate says "required, but this change has no … tests to run" | The change triggers that gate but its modules have no such tests | Add the tests (`/mage:test KEY` for unit, `/mage:verify KEY` for the others), or a waiver from the tech lead |
+| A gate shows `ERROR … timeout` | It ran longer than its budget | Look at `logs/<gate>.log`; if the time is legitimate, the lead raises `quality_gates.budgets.<gate>` |
 | Preflight warns about unplanned files | Files changed that the spec's plan doesn't list | Either remove the change, or update the plan with `/mage:spec KEY <why>` and restart from `/mage:implement KEY` |
 | A phase shows `stale` | An earlier phase was re-run | Re-run it; its old output may no longer match |
 | Gate shows `ERROR` | The tool isn't installed or reachable (e.g. no `vendor/`, container not running) | Fix the environment, or accept it as a gap that the PR states |

@@ -1,6 +1,6 @@
 # End-to-end demo — ticket ACME-142, phase by phase
 
-`run_demo.sh` onboards the sample project, then walks through all six phases the way a developer would: one command
+`run_demo.sh` onboards the sample project, then walks through the phases the way a developer would: one command
 per phase, with a checkpoint after each. It also runs the review fix loop. It takes a few seconds and needs `bash`, `jq`,
 `git` and `php` (lint and the smoke gate).
 
@@ -32,7 +32,8 @@ bash examples/demo/run_demo.sh [/tmp/mage-demo]
 4. Claude ends the spec phase with "the spec is ready; review it and, if you approve it, run `/mage:implement ACME-142`". There is no approval script. Attempts to forge the phase grant or the spec lock are denied.
 5. `/mage:implement` locks the spec (`spec-lock.json`). The implementation passes the post-edit checks.
 5b. The developer edits an acceptance criterion by hand and types `/mage:test`: the phase refuses with "the spec changed after /mage:implement started … run /mage:implement ACME-142 to start again".
-5c. `/mage:test` cannot be marked done until `ac-coverage.json` maps every acceptance criterion to a test that names it (AC6 is a justified manual check). The gates come out PASS_WITH_GAPS.
+5c. `/mage:test` first checks the environment (`test-readiness.sh`), then runs the fast gates (`run-gates.sh --tier fast`). It cannot be marked done until `ac-coverage.json` maps every acceptance criterion to a test that names it (AC6 is a justified manual check). The gates come out PASS_WITH_GAPS.
+5d. This ticket triggers no slow gate and defers no criterion, so `ticket.sh` marks `/mage:verify` as skipped after the review. A ticket with storefront criteria would defer them and run the browser tests once in `/mage:verify`.
 6. The three reviewers run on the captured diff (no unplanned files). The diff-reviewer's AC coverage table shows AC3
    (cap after the multiplier) is **missing** and **untested** (DR-1, DR-2). The code reviewer independently flags the same defect. PR preflight is BLOCKED.
 7. In the fix loop, re-opening implementation marks testing and review as `stale`, and preflight shows STALE evidence. The new smoke case fails against the old code, the gates are re-run, the re-review marks the findings `fixed`, and preflight is READY.

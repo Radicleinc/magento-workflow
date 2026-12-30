@@ -164,16 +164,18 @@ step "PHASE 3 - [HUMAN] types: /mage:test $T"
 typed /mage:test $T
 phase testing
 bash "$S/ticket.sh" stage testing in_progress
-note "[AI] mage:magento-test-engineer adds unit tests + extends the project smoke gate (artifacts/tests-v1)"
+note "[DETERMINISTIC] environment check before the test agent starts (a NOT READY result stops the phase; nothing is repaired):"
+bash "$S/test-readiness.sh" --tier fast
+note "[AI] mage:magento-test-engineer (mode fast) adds unit tests + extends the project smoke gate (artifacts/tests-v1)"
 copy_tree "$ART/$T/tests-v1"
 note "[AI] maps every acceptance criterion to a test (tests carry @ac tags) -> ac-coverage.json"
 note "[DETERMINISTIC] before the coverage file exists, testing cannot be marked done:"
-bash "$S/run-gates.sh" >/dev/null
+bash "$S/run-gates.sh" --tier fast >/dev/null
 bash "$S/ticket.sh" stage testing done 2>&1 | head -1
 cp "$ART/$T/ac-coverage-v1.json" ".ai-workflow/$T/ac-coverage.json"
 jq -r '.criteria[] | "   \(.ac)  \(if (.tests | length) > 0 then (.tests | map(.name) | join(", ")) else "manual: " + .manual end)"' ".ai-workflow/$T/ac-coverage.json"
-note "[DETERMINISTIC] run-gates.sh"
-bash "$S/run-gates.sh"
+note "[DETERMINISTIC] run-gates.sh --tier fast (static gates, unit tests, build; slow gates would be DEFERRED to /mage:verify)"
+bash "$S/run-gates.sh" --tier fast
 note "[AI] project add-on step (.claude/mage/phases/test.md): custom smoke gate -> $(jq -r '.results[] | select(.gate == "custom:smoke-loyalty") | "\(.status): \(.summary)"' ".ai-workflow/$T/gates.json")"
 bash "$S/ticket.sh" stage testing done --note "overall=PASS_WITH_GAPS (phpunit/phpcs waived, phpstan not installed)" || { echo "phase transition refused - demo stops"; exit 1; }
 note "CHECKPOINT: Claude stops and shows the gate table verbatim, plus: add-on steps run: test.md (custom smoke gate result above). Next: /mage:review $T"
@@ -219,8 +221,8 @@ note "[DETERMINISTIC] the new smoke case would have caught CR-1 - run it against
 cp app/code/Acme/Loyalty/Model/PointsCalculator.php "$WORK/pc_v2.php"
 cp "$ART/$T/code-v1/app/code/Acme/Loyalty/Model/PointsCalculator.php" app/code/Acme/Loyalty/Model/PointsCalculator.php
 php dev/tools/smoke-loyalty.php | grep -E "FAIL|failed"; cp "$WORK/pc_v2.php" app/code/Acme/Loyalty/Model/PointsCalculator.php
-note "[DETERMINISTIC] run-gates.sh on the fixed code"
-bash "$S/run-gates.sh"
+note "[DETERMINISTIC] run-gates.sh --tier fast on the fixed code (gates whose inputs did not change are reused)"
+bash "$S/run-gates.sh" --tier fast
 bash "$S/ticket.sh" stage testing done --note "overall=PASS_WITH_GAPS" || { echo "phase transition refused - demo stops"; exit 1; }
 typed /mage:review $T
 phase review
@@ -232,8 +234,13 @@ cp "$ART/$T/review-v2.md" ".ai-workflow/$T/review.md"; cp "$ART/$T/security-revi
 grep -h 'Verdict' ".ai-workflow/$T/diff-review.md" ".ai-workflow/$T/review.md" ".ai-workflow/$T/security-review.md"
 bash "$S/ticket.sh" stage review done --note "DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open" || { echo "phase transition refused - demo stops"; exit 1; }
 
+# --------------------------------------------------------------------------------------------- phase 5
+step "PHASE 5 - /mage:verify $T is not needed for this ticket"
+note "[DETERMINISTIC] this change triggered no slow gate (integration, API, browser) and no criterion was deferred, so ticket.sh marked verify as skipped:"
+bash "$S/ticket.sh" status | grep -E "^  (verify|next)"
+
 # --------------------------------------------------------------------------------------------- phase 6
-step "PHASE 5 - [HUMAN] types: /mage:pr $T"
+step "PHASE 6 - [HUMAN] types: /mage:pr $T"
 typed /mage:pr $T
 note "[DETERMINISTIC] pr-preflight.sh - the PR phase stops here unless it is READY"
 if ! bash "$S/pr-preflight.sh"; then echo "PR preflight BLOCKED - the demo stops, as /mage:pr would."; exit 1; fi
@@ -277,7 +284,7 @@ note "[DETERMINISTIC] ticket.sh re-runs the preflight itself before it records p
 bash "$S/ticket.sh" stage pr done --note "prepared, not created (no remote)" || { echo "pr -> done refused"; exit 1; }
 
 # --------------------------------------------------------------------------------------------- phase 7
-step "PHASE 6 - [HUMAN] types: /mage:docs $T"
+step "PHASE 7 - [HUMAN] types: /mage:docs $T"
 typed /mage:docs $T
 phase docs
 note "[AI] Module README already updated with the implementation (config table + formula); no ADR needed."
@@ -285,6 +292,8 @@ bash "$S/ticket.sh" stage docs done --note "module README updated" || { echo "ph
 
 step "FINAL STATUS (/mage:status)"
 bash "$S/ticket.sh" status
+note "[DETERMINISTIC] where the time went (/mage:status shows this):"
+bash "$S/ticket.sh" timing
 note "The spec is the source of truth: state table + progress log ($SPEC, committed with the branch)"
 state; sed -n '/^## Progress log/,$p' "$SPEC" | grep "^- "
 echo; echo "Local evidence (.ai-workflow/$T, not in git):"; ls -1 ".ai-workflow/$T" | sed 's/^/   /'

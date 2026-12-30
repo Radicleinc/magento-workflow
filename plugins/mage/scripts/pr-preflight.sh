@@ -3,7 +3,8 @@
 #
 # Blocks when: gate evidence missing / stale (code changed after gates) / failing; code review, diff (spec-conformance)
 # review or security review missing or with OPEN findings at a blocking severity; warns about files the spec did not plan; the spec changed after /mage:implement started (spec lock);
-# acceptance criteria not covered by tests; current branch is protected; testing/review phases are not done.
+# acceptance criteria not covered by tests; slow gates or tests still deferred to /mage:verify; current branch is protected;
+# testing/review phases are not done.
 #
 #   pr-preflight.sh [--base REF] [--json]     exit 0 = READY, 1 = BLOCKED
 
@@ -42,7 +43,7 @@ SPEC="$(mage_spec_file "$PROJ" "$EFF" "$TICKET")"
 META="$( [ -f "$SPEC" ] && mage_jq -R -s -c 'include "mage"; {stages: spec_stages}' "$SPEC" || echo '{}')"
 PLAN_TXT="$(mage_plan_text "$SPEC")"
 LOCK="$(mage_jq -n -c --argjson s "$(mage_ticket_state "$PROJ" "$EFF")" 'include "mage"; spec_lock_status($s)')"
-ACPROB="$( [ -f "$SPEC" ] && mage_ac_coverage_problem "$PROJ" "$TDIR" "$SPEC")"
+ACPROB="$( [ -f "$SPEC" ] && mage_ac_coverage_problem "$PROJ" "$TDIR" "$SPEC" 1)"
 BRANCH="$(git -C "$PROJ" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")"
 
 RESULT="$(mage_jq -n -c --arg t "$TICKET" --argjson eff "$EFF" --argjson files "$FILES_JSON" --arg fp "$FP" \
@@ -56,8 +57,10 @@ RESULT="$(mage_jq -n -c --arg t "$TICKET" --argjson eff "$EFF" --argjson files "
   | if $g == null then .b += ["No quality-gate evidence. Run run-gates.sh (/mage:test)."]
     else
       (if $g.diff_fingerprint != $fp then .b += ["Quality-gate evidence is STALE (code changed after gates ran). Re-run /mage:test."] else . end)
+      # slow gates are deferred to /mage:verify (after review); the PR needs them executed
+      | (if (($g.deferred // []) | length) > 0 then .b += ["Gates deferred to after review have not run: \($g.deferred | join(", ")). Run /mage:verify."] else . end)
       | (if ($g.overall | IN("PASS", "PASS_WITH_GAPS")) | not then
-           .b += ["Quality gates not passing: \([$g.results[] | select(.status == "FAIL" or (.required and (.status | IN("PASS","WARN") | not))) | .gate] | join(", "))"]
+           .b += ["Quality gates not passing: \([$g.results[] | select(.status == "FAIL" or (.required and (.status | IN("PASS","WARN","DEFERRED") | not))) | .gate] | join(", "))"]
          else . end)
       | ([$g.results[] | select((.status | IN("SKIPPED","ERROR")) and (.summary | test("^no (changed|applicable)") | not)) | "\(.gate) (\(.status): \(.summary))"]) as $gaps
       | (if ($gaps | length) > 0 then .w += ["Gates NOT executed - must be stated in the PR: " + ($gaps | join("; "))] else . end)
@@ -80,7 +83,7 @@ RESULT="$(mage_jq -n -c --arg t "$TICKET" --argjson eff "$EFF" --argjson files "
   # 3. the spec is unchanged since /mage:implement started (running that command is the approval)
   | (if ($lock.ok | not) then .b += [$lock.message] else .i += [$lock.message] end)
   # 3b. every acceptance criterion has a test
-  | (if $acprob != "" then .b += ["Acceptance criteria not covered by tests: \($acprob). Run /mage:test."] else . end)
+  | (if $acprob != "" then .b += ["Acceptance criteria not covered by tests: \($acprob). Run /mage:test (or /mage:verify for deferred tests)."] else . end)
   # 4. branch
   | (if $br != "" and (($eff.git.protected_branches // []) | any(. as $p | $br | glob_match($p))) then .b += ["Current branch \"\($br)\" is protected; create a feature branch."] else . end)
   | (if $br != "" and ($br | test("^(" + (($eff.git.branch_types // ["feature","bugfix"]) | join("|")) + ")/") | not) then .w += ["Branch \"\($br)\" does not follow \($eff.git.branch_pattern)"] else . end)
