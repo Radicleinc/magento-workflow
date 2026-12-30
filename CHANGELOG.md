@@ -3,6 +3,51 @@
 All notable changes to the `mage` plugin. Versioning: SemVer. Channel (marketplace) `radicle-engineering` tracks `release/1.x`.
 Each entry lists **Action required by projects** (empty for most minor releases).
 
+## 1.8.0 — 2026-12-30
+Testing was the slowest part of the workflow: on two real tickets it took 160 and 97 minutes across five `/mage:test` runs each.
+The audit logs showed where the time went: repairing a local environment that was not ready, writing and debugging browser tests for
+single criteria, and repeating the whole phase (browser suite included) after every review finding or spec change. This release
+restructures testing around those causes. Policy changes approved by Magento Leadership.
+
+- **Testing is split around the review.** `/mage:test` runs the fast checks before review (static gates, unit tests, build).
+  The new **`/mage:verify`** runs the slow ones once, after the review passed: browser, integration and API tests, and the full gate
+  set. Order: spec → implement → test → review → verify → pr → docs. `/mage:test` records slow gates as `DEFERRED` and lets a
+  criterion be `"deferred": "browser: <flow>"` (also `integration:`, `api:`) in `ac-coverage.json`. The PR preflight blocks while
+  anything is deferred. When nothing was deferred, `ticket.sh` marks verify `skipped` and the next command is `/mage:pr`.
+- **Unit tests are written with the code.** The developer agent writes them in `/mage:implement` and ends with a fast check
+  (`run-gates.sh --tier fast --no-evidence`). Its hand-off notes go to `.ai-workflow/<KEY>/test-handoff.md`.
+- **Browser tests cover user flows, not single criteria** (`testing.browser.policy`, default `per_flow`). A criterion a unit test
+  proves gets no browser test.
+- **Environment check first.** New `test-readiness.sh` runs before the test agent: runtime, store URL, test database, browser test
+  dependencies. NOT READY stops the phase with the fix. The agents no longer repair an environment or change data.
+- **A gate runs the tests of the change, not the whole suite.** The changed modules' `Test/Unit`, `Test/Integration`, `Test/Api`
+  and the changed browser specs; full suites are CI's job. `{tests}` in the integration, API and browser commands marks where they go.
+  `quality_gates.scope.<gate>: "full"` restores the whole suite.
+  **Fixed:** the unit gate ran the entire project suite when the change touched no module with a `Test/Unit` directory (for example
+  a theme-only change). It is now skipped as not applicable, or reported as a gap when unit tests are required.
+- **A passed gate is not run again while its inputs are unchanged.** Inputs are the gate's command, the production files of the
+  change and that gate's own test files, so a browser-test edit does not re-run the build. Reused results are labelled with the time
+  of the real run. Only PASS/WARN is reused; `--no-cache` runs everything.
+- **Limits.** Agents stop after two failed fixes of the same test or gate. `quality_gates.budgets.<gate>` sets a gate's time limit;
+  the limit now also holds on stock macOS (no `timeout` binary). A failing Playwright run no longer waits on its HTML report.
+  PHP gates run with `XDEBUG_MODE=off` unless the command sets it.
+- **Timing.** Every gate result has `seconds`; the audit log records command durations and the (redacted) arguments of each phase
+  command; `/mage:status` shows runs and active minutes per phase (`ticket.sh timing`). Gate output is written to
+  `logs/<gate>.live.log` while the gate runs.
+- New config: `runtime.start_command`, `testing.fixtures.setup`, `testing.browser.policy`, `quality_gates.slow_gates`,
+  `quality_gates.scope`, `quality_gates.budgets`, `quality_gates.custom[].tier`. `stages.verify.enabled` is locked on. New company
+  trigger: a changed browser test schedules the `frontend` gate (recommended). Project add-ons may use `verify.md`.
+- Tests: `tiers_scope_cache`, `verify_phase`, `readiness_timing`.
+
+**Action required by projects:**
+- Developers type `/mage:verify KEY` after the review when `/mage:status` shows "verify needed". Tickets in flight: evidence from
+  1.7 has nothing deferred, so they continue to `/mage:pr` unchanged.
+- Add `{tests}` to `testing.commands.integration`, `api_rest`, `api_graphql` and `frontend` so those gates run the ticket's tests
+  (re-run `/mage:onboard` or edit the config). Without it they still run the whole suite, once, in `/mage:verify`.
+- A project that relied on the local unit gate to run its whole suite sets `"quality_gates": {"scope": {"unit": "full"}}`.
+- Record `runtime.start_command` and, where one exists, `testing.fixtures.setup`.
+- Project add-ons in `.claude/mage/phases/test.md` that concern browser, integration or API tests move to `verify.md`.
+
 ## 1.7.2 — 2026-11-29
 Bug fix from the first real onboarding: large inputs were passed to jq as command-line arguments, which fail above the OS limit
 (128 KB per argument on Linux, 1 MB in total on macOS).

@@ -20,7 +20,8 @@
   "runtime": {
     "tool": "warden",
     "exec_prefix": "warden env exec -T php-fpm",
-    "magento_cli": "bin/magento"
+    "magento_cli": "bin/magento",
+    "start_command": "warden env up"
   },
   "code": {
     "vendor_namespaces": [
@@ -44,7 +45,7 @@
       "amasty/module-shop-by-brand",
       "klaviyo/magento2-extension"
     ],
-    "notes": "Amasty Shop by Brand has a Hyv\u00e4 compat module; do not modify Adyen config paths - managed by payments team."
+    "notes": "Amasty Shop by Brand has a Hyvä compat module; do not modify Adyen config paths - managed by payments team."
   },
   "integrations": [
     {
@@ -80,21 +81,28 @@
       "phpcs": "vendor/bin/phpcs --standard=dev/tests/static/phpcs.xml --extensions=php,phtml",
       "phpstan": "vendor/bin/phpstan analyse -c phpstan.neon --no-progress",
       "unit": "vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist",
-      "integration": "cd dev/tests/integration && ../../../vendor/bin/phpunit --testsuite Northwind",
-      "api_graphql": "vendor/bin/phpunit -c dev/tests/api-functional/phpunit_graphql.xml --testsuite Northwind",
+      "integration": "cd dev/tests/integration && ../../../vendor/bin/phpunit {tests}",
+      "api_graphql": "vendor/bin/phpunit -c dev/tests/api-functional/phpunit_graphql.xml {tests}",
       "di_compile": "bin/magento setup:di:compile",
-      "frontend": "warden shell -c 'npx playwright test'"
+      "frontend": "warden shell -c 'npx playwright test {tests}'"
     },
     "browser": {
       "framework": "playwright",
       "base_url": "https://app.northwind.test",
       "test_dir": "tests/e2e",
-      "decision": "installed during /mage:onboard (lead: jane.doe@example.com)"
+      "decision": "installed during /mage:onboard (lead: jane.doe@example.com)",
+      "policy": "per_flow"
     },
     "coverage_command": "XDEBUG_MODE=coverage vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist --coverage-text",
     "notes": [
       "Integration tests need `warden env up` with the magento_integration_tests DB."
-    ]
+    ],
+    "fixtures": {
+      "setup": "warden env exec -T php-fpm bin/magento northwind:fixtures:e2e",
+      "notes": [
+        "Idempotent: creates the e2e customer, a VIP customer and two simple products if they are missing."
+      ]
+    }
   },
   "ci": {
     "provider": "github-actions",
@@ -104,7 +112,7 @@
   },
   "deployment": {
     "target": "adobe-commerce-cloud",
-    "notes": "Integration \u2192 Staging \u2192 Production via Cloud branches; production deploys only by release manager on Tuesdays/Thursdays."
+    "notes": "Integration → Staging → Production via Cloud branches; production deploys only by release manager on Tuesdays/Thursdays."
   },
   "ticketing": {
     "system": "jira",

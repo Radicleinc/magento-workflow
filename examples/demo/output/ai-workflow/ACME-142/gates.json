@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-11-29T15:41:17+0530",
-  "commit": "02d7dde",
+  "generated_at": "2026-12-30T14:48:08+0530",
+  "commit": "f248f68",
   "base": "main",
-  "diff_ref": "76f57a1016854beda0c99dbcccd8baf498b31aa5",
+  "diff_ref": "dcd83a641bdc67b0639ab84f77c4a1835105fc64",
   "changed_files": [
+    "app/code/Acme/Loyalty/etc/adminhtml/system.xml",
+    "app/code/Acme/Loyalty/etc/config.xml",
     "app/code/Acme/Loyalty/Model/Config.php",
     "app/code/Acme/Loyalty/Model/PointsCalculator.php",
     "app/code/Acme/Loyalty/README.md",
     "app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php",
-    "app/code/Acme/Loyalty/etc/adminhtml/system.xml",
-    "app/code/Acme/Loyalty/etc/config.xml",
     "dev/tools/smoke-loyalty.php"
   ],
   "deleted_files": [],
@@ -54,45 +54,53 @@
       ]
     }
   ],
-  "diff_fingerprint": "a447281597fc6ec68ce0470e6de47ebb387f7e56230e7899e6a828e3cd7d46a2",
+  "diff_fingerprint": "24bae8bf284ae5211ca15118c10894ef0adbf280603a08e84687a3661985f297",
+  "tier": "fast",
+  "deferred": [],
+  "seconds": 1,
   "overall": "PASS_WITH_GAPS",
   "results": [
     {
       "gate": "php_lint",
       "status": "PASS",
       "summary": "4 file(s) OK (host PHP 8.3)",
-      "required": true
+      "required": true,
+      "seconds": 1
     },
     {
       "gate": "xml_wellformed",
       "status": "PASS",
       "summary": "2 file(s) well-formed",
       "required": true,
+      "seconds": 0,
       "trigger": "required: XML changed (app/code/Acme/Loyalty/etc/adminhtml/system.xml, app/code/Acme/Loyalty/etc/config.xml)"
     },
     {
       "gate": "secret_scan",
       "status": "PASS",
       "summary": "scanned 7 file(s)",
-      "required": true
+      "required": true,
+      "seconds": 0
     },
     {
       "gate": "forbidden_patterns",
       "status": "PASS",
       "summary": "scanned 7 file(s)",
-      "required": true
+      "required": true,
+      "seconds": 0
     },
     {
       "gate": "phpcs",
       "status": "ERROR",
-      "summary": "tool for `vendor/bin/phpcs` not available (run composer install?) [WAIVED until 2026-12-29 by lead@acme.test: magento/magento-coding-standard not installed yet (MAINT-12)]",
+      "summary": "tool for `vendor/bin/phpcs` not available (run composer install?) [WAIVED until 2027-01-29 by lead@acme.test: magento/magento-coding-standard not installed yet (MAINT-12)]",
       "required": false,
+      "seconds": 0,
       "trigger": "required: PHP changed (Magento coding standard) (app/code/Acme/Loyalty/Model/Config.php, app/code/Acme/Loyalty/Model/PointsCalculator.php, app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php)",
       "waived": {
         "gate": "phpcs_magento2",
         "reason": "magento/magento-coding-standard not installed yet (MAINT-12)",
         "approved_by": "lead@acme.test",
-        "expires": "2026-12-29"
+        "expires": "2027-01-29"
       }
     },
     {
@@ -100,26 +108,29 @@
       "status": "ERROR",
       "summary": "tool for `vendor/bin/phpstan` not available (run composer install?)",
       "required": false,
+      "seconds": 0,
       "trigger": "recommended: custom PHP changed (static analysis) (app/code/Acme/Loyalty/Model/Config.php, app/code/Acme/Loyalty/Model/PointsCalculator.php, app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php)"
     },
     {
       "gate": "unit",
       "status": "ERROR",
-      "summary": "tool for `vendor/bin/phpunit` not available (run composer install?) [WAIVED until 2026-12-29 by lead@acme.test: phpunit not installed in this environment yet (MAINT-12)]",
+      "summary": "tool for `vendor/bin/phpunit` not available (run composer install?) [WAIVED until 2027-01-29 by lead@acme.test: phpunit not installed in this environment yet (MAINT-12)]",
       "required": false,
+      "seconds": 0,
       "trigger": "required: business logic changed (app/code/Acme/Loyalty/Model/Config.php, app/code/Acme/Loyalty/Model/PointsCalculator.php, app/code/Acme/Loyalty/Test/Unit/Model/PointsCalculatorTest.php)",
       "waived": {
         "gate": "unit",
         "reason": "phpunit not installed in this environment yet (MAINT-12)",
         "approved_by": "lead@acme.test",
-        "expires": "2026-12-29"
+        "expires": "2027-01-29"
       }
     },
     {
       "gate": "custom:smoke-loyalty",
       "status": "PASS",
       "summary": "exit 0 in 0s",
-      "required": true
+      "required": true,
+      "seconds": 0
     }
   ]
 }

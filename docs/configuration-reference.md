@@ -15,24 +15,29 @@ Tools: `mage-config.sh resolve | validate [--json] | summary | get <dotted.path>
 | `platform.edition` | magento-open-source / adobe-commerce / adobe-commerce-cloud / mage-os | enum |
 | `platform.magento_version`, `php_version`, `frontend`, `search`, `cache`, `queue`, `database`, `full_page_cache` | facts the agents plan against | `frontend` enum |
 | `runtime.exec_prefix` | prefix for PHP/Magento commands (`warden env exec -T php-fpm`, `ddev exec`, `""`) | free; local may override |
+| `runtime.start_command` | how a developer starts the local environment (`warden env up`, `ddev start`). Printed by the readiness check; the workflow never runs it | free; local may override |
 | `code.*` | vendor namespaces, custom module paths, themes, coding standard, strict_types, conventions doc | free |
 | `modules.*`, `integrations[]`, `apis.*` | context for the spec and review | free |
-| `testing.commands.<gate>` | `phpcs`, `phpstan`, `unit`, `integration`, `api_rest`, `api_graphql`, `di_compile`, `frontend` | free |
+| `testing.commands.<gate>` | `phpcs`, `phpstan`, `unit`, `integration`, `api_rest`, `api_graphql`, `di_compile`, `frontend`. In the `integration`, `api_*` and `frontend` commands, `{tests}` marks where the tests of the ticket's change go (`npx playwright test {tests}`); the `unit` command gets them appended | free |
+| `testing.fixtures.setup` | command that creates the test data browser tests need (idempotent, local). Tests never edit the development database by hand | free |
 | `ci.*`, `deployment.*`, `ticketing.*` | delivery context | `ticketing.system` enum |
 | `business_rules[]`, `compliance[]` | injected into session summary / reviews | free |
 | `stages.<spec|implementation|pr|docs>.enabled` | toggle optional stages | free |
 | `spec.dir` | folder for per-ticket spec files (`<dir>/<KEY>.md`, committed; default `specs`) | free |
-| `stages.testing.enabled`, `stages.review.enabled` | always true | **locked** |
+| `stages.testing.enabled`, `stages.review.enabled`, `stages.verify.enabled` | always true (verify is skipped by the workflow when nothing was deferred to it) | **locked** |
 | `workflow.enforce_phase_commands` | phases run only from typed `/mage:` commands (phase grant) | **locked** (true) |
-| `workflow.test_paths[]` | test-file globs, writable in `/mage:implement` and `/mage:test` | **superset** |
+| `workflow.test_paths[]` | test-file globs, writable in `/mage:implement`, `/mage:test` and `/mage:verify` | **superset** |
 | `workflow.setup_paths[]` | tooling files (package.json, Playwright/Cypress config…) writable in `/mage:onboard` and `/mage:implement` | free |
-| `testing.browser` | `{framework: playwright\|cypress\|none, base_url, test_dir, decision, declined_reason}`, set by `/mage:onboard` | free |
+| `testing.browser` | `{framework: playwright\|cypress\|none, base_url, test_dir, policy, decision, declined_reason}`, set by `/mage:onboard`. `policy`: `per_flow` (default, one browser test per user journey) or `per_criterion` | free |
 | `risk.high_risk_paths`, `risk.high_risk_file_threshold` | classifier inputs | **superset** / **max** |
 | `review.block_on_severity` | severities that block PR | **superset** (default critical, high) |
 | `review.security_review` | `always` / `on_risk` | free |
 | `extensions.review_rules[]` | project review rule files passed to reviewers | free |
 | `quality_gates.required[]` | gates that must PASS/WARN | **superset** |
-| `quality_gates.custom[]` | `{name, command, required, timeout}` project validation scripts | free |
+| `quality_gates.custom[]` | `{name, command, required, timeout, tier}` project validation scripts. `tier`: `fast` (default, runs in `/mage:test`) or `slow` (runs in `/mage:verify`) | free |
+| `quality_gates.slow_gates[]` | gates that `/mage:test` defers and `/mage:verify` runs once after the review. Default `integration`, `api_rest`, `api_graphql`, `frontend`. Add `di_compile` where the build takes minutes | free |
+| `quality_gates.scope.<gate>` | `change` (default): a test gate runs the tests of this change. `full`: the whole configured suite, for a project with no CI for it | free |
+| `quality_gates.budgets.<gate>` | time limit in seconds. Defaults: phpcs/phpstan 900, unit 1800, di_compile 1800, frontend 1800, integration/api 3600. Over budget = `ERROR` | free |
 | `quality_gates.triggers[]` | `{gate, level: required\|recommended, when: [globs], why}`; a gate becomes required when a changed **or deleted** file matches. Company triggers (below) cannot be removed | **superset** |
 | `quality_gates.new_violations_only` | phpcs/phpstan block only on violations in added lines; existing ones are reported as debt | **locked** (true) |
 | `quality_gates.exceptions[]` | `{gate, reason, approved_by, expires: YYYY-MM-DD}` waiver for a gate the project cannot run yet: reported as a disclosed, non-required gap. Never applies to FAIL. Expired = ignored; > 180 days = validator warning | free (project file; the hook asks before AI edits it) |
@@ -60,7 +65,11 @@ Tools: `mage-config.sh resolve | validate [--json] | summary | get <dotted.path>
 | Tool not installed yet | `quality_gates.exceptions += {gate, reason, approved_by, expires}` (tech lead, max ~90 days) | waiver shows in test-results.md and the PR |
 | Track legacy violations | `scripts/baseline.sh capture` at onboarding, `baseline.sh report` later | `.claude/mage-baseline.json` |
 | Add a validation script | `quality_gates.custom` entry; `"required": true` to block PRs on failure | executed by run-gates.sh with exec prefix if it starts with php/vendor/bin/bin/magento |
-| Extend tests | add `testing.commands.integration` etc.; make them required when stable | |
+| Extend tests | add `testing.commands.integration` etc. (with `{tests}`); make them required when stable | |
+| Run a whole suite locally | `"quality_gates": {"scope": {"integration": "full"}}` | default is this change's tests; CI runs the suite |
+| Build takes minutes | `"quality_gates": {"slow_gates": ["integration", "api_rest", "api_graphql", "frontend", "di_compile"]}` | the build then runs once, in `/mage:verify` |
+| A gate legitimately needs longer | `"quality_gates": {"budgets": {"frontend": 2700}}` | over budget is reported as ERROR (timeout) |
+| Test data for browser tests | `"testing": {"fixtures": {"setup": "<command>"}}` | tests never edit the dev database by hand |
 | Extra review rules | markdown file in repo + `extensions.review_rules` | passed to both reviewers |
 | Tests in a non-standard folder | `"workflow": {"test_paths": ["qa/e2e/**"]}` | company globs stay |
 | Protect sensitive code | `"safety": {"protected_paths": ["app/code/Vendor/Pricing/**"]}` | hook denies AI edits |
@@ -87,6 +96,10 @@ Tools: `mage-config.sh resolve | validate [--json] | summary | get <dotted.path>
 | `api_rest` | required | `etc/webapi.xml`, module `Api/**` |
 | `api_graphql` | required | `etc/schema.graphqls`, `Model/Resolver/**` |
 | `phpstan` | recommended | custom PHP in `app/code` |
-| `frontend` | recommended | `view/frontend/**`, `app/design/frontend/**` |
+| `frontend` | recommended | `view/frontend/**`, `app/design/frontend/**`; changed browser tests (`*.spec.ts/js`, `*.cy.ts/js`) |
+
+`integration`, `api_rest`, `api_graphql` and `frontend` are the default **slow gates**: `/mage:test` records them as `DEFERRED` and
+`/mage:verify` runs them once after the review (`quality_gates.slow_gates`). A deferred gate is not a failure, but the PR preflight
+blocks until it has run.
 
 A required gate that is not configured or cannot run makes the result FAIL, unless a valid waiver exists. With `--only`, required gates that were not run are recorded as "required but not run", so partial runs cannot pass.

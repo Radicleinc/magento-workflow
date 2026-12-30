@@ -103,8 +103,8 @@ def apply_layer($eff; $layer; $company; $src):
 # ---- project phase add-ons (.claude/mage/phases/<phase>.md) and per-phase project skills (extensions.phase_skills)
 # Names are the phase commands. Add-ons and phase skills only ADD steps inside a company phase; they run before the phase is
 # marked done, so the phase grant, the spec lock and the evidence checks still apply to everything they do.
-def addon_phases: ["spec", "implement", "test", "review", "pr", "docs"];
-def company_skill_names: ["spec", "implement", "test", "review", "pr", "docs", "onboard", "status"];
+def addon_phases: ["spec", "implement", "test", "review", "verify", "pr", "docs"];
+def company_skill_names: ["spec", "implement", "test", "review", "verify", "pr", "docs", "onboard", "status"];
 
 # $f.project_skills: skills with .claude/skills/<name>/SKILL.md; $f.phase_addons: basenames of .claude/mage/phases/*.md
 def phase_extension_checks($eff; $f):
@@ -193,7 +193,7 @@ def base_branch($eff; $explicit; $env): base_branch($eff; $explicit; $env; null)
 # The spec is the ticket's source of truth and is committed with the branch. Its state block is the workflow
 # state model: one row per phase, written only by ticket.sh. Everything below works on the spec's raw text.
 
-def phase_list: ["spec", "implementation", "testing", "review", "pr", "docs"];
+def phase_list: ["spec", "implementation", "testing", "review", "verify", "pr", "docs"];
 def phase_cmd: {"implementation": "implement", "testing": "test"}[.] // .;
 def phase_on($eff): gp($eff; "stages.\(.).enabled") != false;
 def state_rx: "<!-- mage:state:start[^\\n]*-->\\n(?<b>[\\s\\S]*?)<!-- mage:state:end -->";
@@ -258,19 +258,32 @@ def spec_acs:
 
 # $acs: ids from the spec; $cov: ac-coverage.json; $files: {path: content-contains-id map} computed by the caller as
 # [{ac, file, exists, mentions}] -> list of problems (empty = every criterion has a real test or a justified manual check)
-def ac_coverage_problems($acs; $cov; $checks):
+# $final = false (/mage:test, before review): a criterion that needs a slow test (browser, integration, api) may be
+# "deferred": "<type>: <flow or case it will be tested in>"; that test is written and run in /mage:verify, after review.
+# $final = true (/mage:verify, PR preflight): nothing may still be deferred.
+def ac_deferred_rx: "^(browser|integration|api)\\s*:\\s*\\S.{4,}";
+def ac_coverage_problems($acs; $cov; $checks; $final):
   ($cov.criteria // []) as $c
   | [ $acs[] as $id
       | ([$c[] | select(.ac == $id)] | first) as $e
       | if $e == null then "\($id): no entry in ac-coverage.json"
         elif (($e.tests // []) | length) == 0 then
-          (if (($e.manual // "") | length) < 10 then "\($id): no automated test and no manual-check justification" else empty end)
+          (if (($e.manual // "") | length) >= 10 then empty
+           elif (($e.deferred // "") | tostring | test(ac_deferred_rx)) then
+             (if $final then "\($id): its test is still deferred (\($e.deferred)); write and run it in /mage:verify" else empty end)
+           elif ($e.deferred // null) != null then "\($id): deferred must read \"browser: <flow>\", \"integration: <case>\" or \"api: <case>\""
+           else "\($id): no automated test and no manual-check justification" end)
         else ($e.tests[] | . as $t
               | ([$checks[] | select(.ac == $id and .file == $t.file)] | first) as $k
               | if $k == null or ($k.exists | not) then "\($id): test file \($t.file) does not exist"
                 elif ($k.mentions | not) then "\($id): test file \($t.file) does not reference \($id) (name the test or add an @ac tag)"
                 else empty end)
         end ];
+def ac_coverage_problems($acs; $cov; $checks): ac_coverage_problems($acs; $cov; $checks; true);
+# criteria whose test is deferred to /mage:verify -> ["AC3 (browser: guest checkout)"]
+def ac_deferred($cov):
+  [ ($cov.criteria // [])[] | select(((.tests // []) | length) == 0 and ((.manual // "") | length) < 10 and ((.deferred // "") | tostring | test(ac_deferred_rx)))
+    | "\(.ac) (\(.deferred))" ];
 
 # ============================================================================ bash guard
 
@@ -463,7 +476,7 @@ def spec_lock_status($state):
     {ok: false, locked: true, message: "\($state.ticket): the spec changed after /mage:implement started (\($state.lock.locked_at), by \($state.lock.locked_by // "?")). The flow is stopped. Review the spec change, then run /mage:implement \($state.ticket) to start again from implementation."}
   else {ok: true, locked: true, message: "\($state.ticket): spec approved by running /mage:implement (\($state.lock.locked_by // "?"), \($state.lock.locked_at)); unchanged since"} end;
 
-def write_phases: ["implementation", "testing", "docs", "onboard"];
+def write_phases: ["implementation", "testing", "verify", "docs", "onboard"];
 
 # $state.grant: the active phase grant (see hooks.sh phase-grant) -> {decision, reason} | null
 def check_bash_phase($eff; $state):
@@ -474,7 +487,7 @@ def check_bash_phase($eff; $state):
     | if $g != null and (write_phases | index([$g.phase])) then null
       else {decision: "deny", reason: ("This command writes project files, and "
              + (if $g == null then "no workflow phase is active" else "the active phase (/mage:\($g.phase | phase_cmd)) does not change files" end)
-             + ". Code and tests are changed only inside /mage:implement or /mage:test, which the developer types. A normal prompt cannot start a phase: tell the developer the command to run.")}
+             + ". Code is changed only inside /mage:implement, tests inside /mage:implement, /mage:test or /mage:verify, which the developer types. A normal prompt cannot start a phase: tell the developer the command to run.")}
       end
   end;
 
@@ -487,7 +500,7 @@ def write_area($rel; $eff):
     elif ($rel | first_glob(gp($eff; "workflow.setup_paths") // [])) != null then "setup"
     else "code" end;
 
-def area_phases: {spec: ["spec", "implementation", "testing", "review", "pr", "docs"], test: ["implementation", "testing", "onboard"],
+def area_phases: {spec: ["spec", "implementation", "testing", "review", "verify", "pr", "docs"], test: ["implementation", "testing", "verify", "onboard"],
                   docs: ["implementation", "docs"], setup: ["onboard", "implementation"], code: ["implementation"]};
 
 def phase_write_check($rel; $eff; $state):

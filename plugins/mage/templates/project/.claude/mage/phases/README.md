@@ -1,7 +1,7 @@
 # Project phase add-ons
 
 Add project steps to a company phase without copying or overriding it. Create `<phase>.md` in this folder.
-Phases: `spec`, `implement`, `test`, `review`, `pr`, `docs`.
+Phases: `spec`, `implement`, `test`, `review`, `verify`, `pr`, `docs`.
 
 Each phase reads its file after its main work and before it is marked done, follows it, and reports which add-on steps it ran.
 
@@ -24,5 +24,10 @@ Rules:
 ## Example: `test.md`
 ```markdown
 - Also run the custom smoke gate (`custom:smoke-loyalty` in test-results.md) and mention its result in the checkpoint.
-- For checkout changes, add a Playwright test tagged `@checkout` in `tests/e2e/checkout/`.
+```
+
+## Example: `verify.md`
+```markdown
+- For checkout changes, tag the browser test `@checkout` and put it in `tests/e2e/checkout/`.
+- Log in through the helper in `tests/e2e/support/session.ts`; do not write a new login flow.
 ```

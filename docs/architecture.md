@@ -61,13 +61,21 @@ Bash write guard require it; a finished phase consumes it. Claude cannot trigger
                         ─► spec sections 1–3 ─► blocking question? ─► STOP (developer answers: /mage:spec KEY <answers>)
                         ─► section 4 Technical plan ─► classify-risk.sh (max(declared, computed))
                         ─► STOP: "spec ready - review it; if you approve, run /mage:implement KEY"
-/mage:implement KEY  spec lock (= approval: SHA-256 of sections 1-4, who, when) ─► mage:magento-developer ─► code
-                        (PostToolUse: php -l, XML/JSON, ObjectManager; audit) ─► STOP (review diff)
+/mage:implement KEY  spec lock (= approval: SHA-256 of sections 1-4, who, when) ─► mage:magento-developer ─► code + unit tests
+                        (PostToolUse: php -l, XML/JSON, ObjectManager; audit) ─► run-gates.sh --tier fast --no-evidence
+                        ─► test-handoff.md ─► STOP (review diff)
                         spec changed later ─► code edits denied; test/review/pr/docs refuse ─► restart at /mage:implement
-/mage:test KEY ───── mage:magento-test-engineer ─► a test per acceptance criterion (browser for storefront ACs)
-                        ─► run-gates.sh ─► test-results.md, gates.json, logs/, ac-coverage.json (checked) ─► STOP
+/mage:test KEY ───── test-readiness.sh --tier fast (NOT READY ─► STOP, nothing is repaired)
+                        ─► mage:magento-test-engineer (mode fast) ─► unit tests completed per acceptance criterion;
+                           criteria that need a browser / DB / API are marked deferred
+                        ─► run-gates.sh --tier fast (slow gates DEFERRED; unchanged gates reused)
+                        ─► test-results.md, gates.json, logs/, ac-coverage.json (checked) ─► STOP
 /mage:review KEY ─── capture-diff ─► mage:magento-code-reviewer ‖ mage:security-reviewer (read-only) ─► STOP (triage)
-                        └─ fix loop is explicit: /mage:implement KEY "fix CR-1" → /mage:test → /mage:review
+                        └─ fix loop is explicit and cheap: /mage:implement KEY "fix CR-1" → /mage:test → /mage:review
+/mage:verify KEY ─── once, after the review passed; skipped by ticket.sh when nothing was deferred
+                        test-readiness.sh --tier full (runtime, store URL, test DB) ─► mage:magento-test-engineer (mode verify)
+                        ─► browser tests per user flow, integration / API tests for the deferred criteria
+                        ─► run-gates.sh (this change's tests; full suites are CI's) ─► evidence checked (nothing deferred) ─► STOP
 /mage:pr KEY ─────── pr-preflight.sh (evidence fresh? findings closed? spec lock intact? ACs covered? phases done? branch?) ─► commits (OK'd) ─► pr.md
                         └─ optional `gh pr create --draft` (hook asks); merge is denied
 /mage:docs KEY ───── README/API/config/ADR where warranted ─► STOP

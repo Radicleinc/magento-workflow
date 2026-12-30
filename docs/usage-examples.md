@@ -10,7 +10,9 @@ Risk levels are what `classify-risk.sh` will typically compute with company defa
 ## 1. New feature — "Gift message on product page for Hyvä"
 ```
 /mage:spec NWO-311 https://northwind.atlassian.net/browse/NWO-311
-# review specs/NWO-311.md → /mage:implement NWO-311 → /mage:test NWO-311 --include frontend → …
+# review specs/NWO-311.md → /mage:implement NWO-311 → /mage:test NWO-311 → /mage:review NWO-311 → /mage:verify NWO-311 → …
+# /mage:test covers the ViewModel and plugin with unit tests and defers the storefront criteria ("browser: shopper adds a gift message");
+# /mage:verify writes that one browser test after the review and runs it against the local store
 ```
 - **Spec (analysis):** architect checks Hyvä theme, existing `Magento_GiftMessage` config, quote extension attributes, FPC (form must not be cached with customer data).
 - **Spec (plan):** ViewModel + Alpine component in theme, `etc/extension_attributes.xml` + plugin on quote repository; risk *medium* (quote).
@@ -97,5 +99,5 @@ git switch feature/NWO-311-gift-message
 ```
 - The spec holds the state table, decisions, plan (with ticked steps) and progress log, so nothing has to be re-explained.
 - Local evidence (gate results, reviews, spec lock) is not in git. On a new machine, `/mage:implement` re-locks the spec, then
-  `/mage:test` and `/mage:review` run again before `/mage:pr`.
+  `/mage:test`, `/mage:review` and (when something is deferred) `/mage:verify` run again before `/mage:pr`.
 - Uncommitted code does not travel. The developer handing over commits and pushes the work in progress first.

@@ -168,11 +168,11 @@ TESTING="$(jq -n -c --argjson c "$COMP" --arg unit "$UNIT_CFG" --arg int "$INT_C
         phpcs: (if $t.magento_coding_standard then "vendor/bin/phpcs --standard=Magento2 --extensions=php,phtml" else null end),
         phpstan: (if $t.phpstan and $stan != "" then "vendor/bin/phpstan analyse -c \($stan) --no-progress" elif $t.phpstan then "vendor/bin/phpstan analyse --level=5 --no-progress" else null end),
         unit: (if $t.phpunit or $unit != "" then "vendor/bin/phpunit -c \(if $unit == "" then "dev/tests/unit/phpunit.xml.dist" else $unit end)" else null end),
-        integration: (if $int != "" and $intdb then "cd dev/tests/integration && ../../../vendor/bin/phpunit" else null end),
-        api_rest: (if ($api | test("rest")) then "vendor/bin/phpunit -c dev/tests/api-functional/phpunit_rest.xml" else null end),
-        api_graphql: (if ($api | test("graphql")) then "vendor/bin/phpunit -c dev/tests/api-functional/phpunit_graphql.xml" else null end),
+        integration: (if $int != "" and $intdb then "cd dev/tests/integration && ../../../vendor/bin/phpunit {tests}" else null end),
+        api_rest: (if ($api | test("rest")) then "vendor/bin/phpunit -c dev/tests/api-functional/phpunit_rest.xml {tests}" else null end),
+        api_graphql: (if ($api | test("graphql")) then "vendor/bin/phpunit -c dev/tests/api-functional/phpunit_graphql.xml {tests}" else null end),
         di_compile: "bin/magento setup:di:compile",
-        frontend: (if $pw != "" then "npx playwright test" elif $npmtest != "" then "npm test" elif $cy != "" then "npx cypress run" else null end)
+        frontend: (if $pw != "" then "npx playwright test {tests}" elif $npmtest != "" then "npm test" elif $cy != "" then "npx cypress run" else null end)
       } | with_entries(select(.value != null))),
      notes: ((if $int != "" and ($intdb | not) then ["Integration tests configured but etc/install-config-mysql.php missing - needs a test DB before they can run."] else [] end)
              + (if $t.magento_coding_standard | not then ["magento/magento-coding-standard not installed - recommend composer require --dev magento/magento-coding-standard."] else [] end)
@@ -217,7 +217,9 @@ draft() {
                  frontend: $f.frontend.frontend, search: (svc(["opensearch","elasticsearch"]) // "TODO"), cache: (svc(["redis","valkey"]) // "TODO"),
                  queue: (svc(["rabbitmq"]) // "mysql (db queue) or TODO"), database: (svc(["mysql","mariadb"]) // "TODO"),
                  full_page_cache: (if $s.varnish then "varnish" elif $f.composer.edition == "adobe-commerce-cloud" then "fastly" else "TODO" end)},
-      runtime: {tool: $f.runtime.tool, exec_prefix: $f.runtime.exec_prefix, magento_cli: "bin/magento"},
+      runtime: ({tool: $f.runtime.tool, exec_prefix: $f.runtime.exec_prefix, magento_cli: "bin/magento"}
+                + ({"warden": "warden env up", "ddev": "ddev start", "docker-compose": "docker compose up -d", "lando": "lando start"}[$f.runtime.tool // ""] as $sc
+                   | if $sc != null then {start_command: $sc} else {} end)),
       code: {vendor_namespaces: $f.modules.vendor_namespaces,
              custom_module_paths: ([$f.modules.custom_modules[].path | split("/")[0:3] | join("/")] | unique | if length == 0 then ["app/code"] else . end),
              themes: [$f.modules.themes[] | select(.area == "frontend") | .name], coding_standard: "Magento2",

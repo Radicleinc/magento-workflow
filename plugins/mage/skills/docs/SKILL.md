@@ -1,12 +1,12 @@
 ---
 name: docs
-description: Phase 6 of the Magento workflow - update module README, API, configuration, deployment, troubleshooting docs and ADRs where the change warrants it; skips trivial changes.
+description: Phase 7 of the Magento workflow - update module README, API, configuration, deployment, troubleshooting docs and ADRs where the change warrants it; skips trivial changes.
 argument-hint: <TICKET-KEY> [feedback]
 disable-model-invocation: true
 allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh *)
 ---
 
-# Phase 6 — Documentation for `$0`
+# Phase 7 — Documentation for `$0`
 
 Arguments: `$ARGUMENTS`. Run **this phase only**.
 

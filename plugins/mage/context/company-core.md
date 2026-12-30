@@ -27,7 +27,7 @@ the project's CLAUDE.md and `.claude/magento-workflow.json` (summary below).
 
 ## Workflow (use the skills)
 Each phase is a separate command that the **developer** runs after reviewing the previous phase's output:
-`/mage:spec KEY` → (developer reviews the spec) → `/mage:implement KEY` → `/mage:test KEY` → `/mage:review KEY` → `/mage:pr KEY` → `/mage:docs KEY`.
+`/mage:spec KEY` → (developer reviews the spec) → `/mage:implement KEY` → `/mage:test KEY` → `/mage:review KEY` → `/mage:verify KEY` → `/mage:pr KEY` → `/mage:docs KEY`.
 Never start the next phase on your own, even when a phase finishes successfully. End each phase at its checkpoint and tell the developer the next command.
 **Phases run only from typed commands.** If the developer asks in a normal prompt for phase work ("implement ACME-1", "write the tests", "create the PR"),
 do not do it and do not imitate the phase step by step: reply with the command to type. The hooks enforce this (phase grant): without the

@@ -1,12 +1,12 @@
 ---
 name: pr
-description: Phase 5 of the Magento workflow - deterministic PR preflight, branch check, conventional commits (with confirmation) and a complete PR description with verbatim test evidence; optional draft PR. Never merges.
+description: Phase 6 of the Magento workflow - deterministic PR preflight, branch check, conventional commits (with confirmation) and a complete PR description with verbatim test evidence; optional draft PR. Never merges.
 argument-hint: <TICKET-KEY> [--create-draft]
 disable-model-invocation: true
 allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh *) Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/pr-preflight.sh *)
 ---
 
-# Phase 5 — Pull request preparation for `$0`
+# Phase 6 — Pull request preparation for `$0`
 
 Arguments: `$ARGUMENTS`. Run **this phase only**.
 
@@ -18,6 +18,7 @@ If `.ai-workflow/current` is not `$0`, run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/t
   - open findings → `/mage:implement $0 …`, then test and review again
   - spec changed after implementation started, or implementation not started → `/mage:implement $0` (the flow restarts there)
   - acceptance criteria without tests → `/mage:test $0`
+  - gates or tests still deferred to after review → `/mage:verify $0`
   - change exceeds the plan's risk, or high-risk files outside the plan → update the spec's plan (`/mage:spec $0`), then restart from `/mage:implement $0`
 - **READY** → continue, and carry every WARNING into the PR description.
 
@@ -38,6 +39,7 @@ Make sure section 5 (Pending) lists every deferred finding and follow-up. The sp
 ## 4. PR description
 Write `.ai-workflow/$0/pr.md` from `${CLAUDE_PLUGIN_ROOT}/templates/artifacts/pr-body.md`:
 - Copy the test table **verbatim** from `test-results.md` (with its timestamp/commit line) and list the gates that were not executed.
+  Test gates ran the tests of this change, not whole suites: say that full regression suites are left to CI.
 - Include the acceptance-criteria → test table from `ac-coverage.json`, the three review verdicts (diff/spec conformance, code, security), the AC coverage from `diff-review.md`, any unplanned
   files from the preflight warning, and the finding counts. Call out accepted-risk items for human sign-off.
 - Take the business requirement from section 1 of `specs/$0.md`, key decisions from section 3, migrations, deployment steps,
