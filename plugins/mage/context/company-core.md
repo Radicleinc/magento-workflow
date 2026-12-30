@@ -33,7 +33,7 @@ Never start the next phase on your own, even when a phase finishes successfully.
 do not do it and do not imitate the phase step by step: reply with the command to type. The hooks enforce this (phase grant): without the
 typed command, `ticket.sh` refuses and code, test, spec and docs edits are denied.
 Re-running a phase with feedback (e.g. `/mage:spec KEY use an observer instead`) revises its output and marks later phases as stale.
-**`specs/<TICKET>.md` is the ticket's source of truth** (state, requirement, decisions, plan, progress log), committed with the branch.
+**`specs/<TICKET>.md` is the ticket's source of truth** (state, requirement, decisions, plan, progress log), committed with the branch (unless the project sets `spec.commit` to false).
 When resuming a ticket, after a lost session or a handover, read it first and trust it over memory. Record every decision in it, not only in chat.
 Only `ticket.sh` writes its state block. Local evidence (gate logs, reviews, spec lock, AC coverage) lives in `.ai-workflow/<TICKET>/`. Deterministic scripts (risk, gates, preflight) decide pass/fail — not AI judgement.
 Running `/mage:implement KEY` is the developer's approval of the spec and locks it. If the spec changes afterwards, stop: the later phases refuse until the developer runs `/mage:implement KEY` again. Never edit the spec outside `/mage:spec` (ticking implementation steps is the only exception). Workflow scripts are bash + jq.

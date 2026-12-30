@@ -49,7 +49,7 @@ Claude stops at the end of every phase with a **checkpoint**: what it did, what 
 
 | # | Command | Produces | You review | Then |
 |---|---|---|---|---|
-| 1 | `/mage:spec KEY [ticket text or URL]` | `specs/KEY.md`: requirement, ACs, analysis, decisions, technical plan, risk level. Ends with "the spec is ready; review it and, if you approve, run `/mage:implement KEY`" | ACs, open questions (answer with `/mage:spec KEY <answers>`), approach, DB, BC, test plan. High risk: have your tech lead read it. Commit the spec | `/mage:implement KEY` |
+| 1 | `/mage:spec KEY [ticket text or URL]` | `specs/KEY.md`: requirement, ACs, analysis, decisions, technical plan, risk level. Ends with "the spec is ready; review it and, if you approve, run `/mage:implement KEY`" | ACs, the questions it asks you during the run (one left open is answered with `/mage:spec KEY <answers>`), approach, DB, BC, test plan. High risk: have your tech lead read it. Commit the spec | `/mage:implement KEY` |
 | 2 | `/mage:implement KEY [steps]` | Spec lock (your approval), code changes with their unit tests (uncommitted), the fast check's result | `git diff` | `/mage:test KEY` |
 | 3 | `/mage:test KEY [--include …]` | Fast checks before review: unit tests completed per acceptance criterion, static gates, build. `ac-coverage.json` (each criterion: a test, a deferred slow test, or a manual reason), `test-results.md` | AC → test table; gate table; what is deferred to verify | `/mage:review KEY` |
 | 4 | `/mage:review KEY` | `diff-review.md` (spec conformance + AC coverage), `review.md`, `security-review.md` | Triage the findings (fix / accept / false-positive) | `/mage:verify KEY` (or `/mage:pr KEY` when nothing was deferred) |
@@ -185,6 +185,15 @@ See [usage-examples.md](usage-examples.md).
 - For long plans, run `/mage:implement KEY 1-3` and then `/mage:implement KEY 4-6` to keep diffs reviewable. The phase stays `in_progress` until all steps are done.
 - Projects can disable the optional phases (spec, implementation, pr, docs) in config. The spec file is still created, because it holds the state.
 - The spec folder is `specs/` unless the project sets `spec.dir`. Testing and review can't be disabled.
+- **Only the ticket's files are checked.** Gates, reviewers and the risk check look at the files committed on the branch or staged,
+  the files in the spec's plan, the files the workflow wrote for the ticket, and other files in the same module or theme. Your other
+  working-tree files (a local `app/etc/config.php` edit, generated files, scratch files) are listed as "local files not part of
+  this change" and block nothing. If you changed a file by hand and it belongs to the ticket, stage it: `git add <file>`.
+- **The spec and git.** Each phase updates the state table in the spec, so the file shows as modified until `/mage:pr` commits it
+  with the code. `/mage:pr` and `/mage:docs` write the state first and commit afterwards; `/mage:status KEY` says when the spec
+  still has to be committed. A project that does not want specs in the repository sets `spec.commit` to `false`.
+- **GitHub CLI.** `gh` is optional and only used on GitHub remotes (draft PR, reading issues). Without it `/mage:pr` prints the PR
+  title and description to paste. The workflow never installs tools; `/mage:onboard` shows the install commands.
 
 ## Troubleshooting and FAQ
 

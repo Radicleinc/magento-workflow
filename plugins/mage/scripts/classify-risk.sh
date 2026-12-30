@@ -17,6 +17,7 @@ while [ $# -gt 0 ]; do
 done
 PROJ="$(mage_project_dir)"
 EFF="$(mage_eff "$PROJ")"
+mage_scope_init "$EFF"
 
 case "$MODE" in
   plan)

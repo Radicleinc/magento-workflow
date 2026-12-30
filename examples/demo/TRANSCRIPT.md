@@ -18,6 +18,7 @@ Magento AI workflow - dependency check
   php      8.3.28     optional - used for php -l
   xmllint  yes        optional - XML checks
   timeout  -          optional - long gates run without a time limit (macOS: brew install coreutils)
+  gh       -          optional - no known git host on 'origin'; /mage:pr prints the PR title and description to paste
 All required dependencies are present.
 >> [DETERMINISTIC] discover-project.sh --draft-config (excerpt)
 {
@@ -82,7 +83,7 @@ All required dependencies are present.
 {"gate":"unit","expires":"2027-01-29"}
 {"gate":"di_compile","expires":"2027-01-29"}
 >> [DETERMINISTIC] baseline.sh capture - records existing phpcs/phpstan debt (here: tools unavailable, listed as such, never as zero)
-Baseline written to .claude/mage-baseline.json (commit cdc0f11):
+Baseline written to .claude/mage-baseline.json (commit f00a0e0):
   phpcs: unavailable - vendor/bin/phpcs produced no JSON report (not installed in the runtime?)
   phpstan: unavailable - vendor/bin/phpstan produced no JSON report (not installed in the runtime?)
 Commit it with the onboarding change. Gates block only violations in lines a change adds; this file tracks the rest.
@@ -111,14 +112,14 @@ Never start the next phase on your own, even when a phase finishes successfully.
 do not do it and do not imitate the phase step by step: reply with the command to type. The hooks enforce this (phase grant): without the
 typed command, `ticket.sh` refuses and code, test, spec and docs edits are denied.
 Re-running a phase with feedback (e.g. `/mage:spec KEY use an observer instead`) revises its output and marks later phases as stale.
-**`specs/<TICKET>.md` is the ticket's source of truth** (state, requirement, decisions, plan, progress log), committed with the branch.
+**`specs/<TICKET>.md` is the ticket's source of truth** (state, requirement, decisions, plan, progress log), committed with the branch (unless the project sets `spec.commit` to false).
 When resuming a ticket, after a lost session or a handover, read it first and trust it over memory. Record every decision in it, not only in chat.
 Only `ticket.sh` writes its state block. Local evidence (gate logs, reviews, spec lock, AC coverage) lives in `.ai-workflow/<TICKET>/`. Deterministic scripts (risk, gates, preflight) decide pass/fail — not AI judgement.
 Running `/mage:implement KEY` is the developer's approval of the spec and locks it. If the spec changes afterwards, stop: the later phases refuse until the developer runs `/mage:implement KEY` again. Never edit the spec outside `/mage:spec` (ticking implementation steps is the only exception). Workflow scripts are bash + jq.
 
 ## Magento AI workflow - effective project configuration
-- Workflow version: 1.8.0 | layers: company, project, local
-- Workflow scripts (bash): <plugin>/scripts
+- Workflow version: 1.9.0 | layers: company, project, local
+- Workflow scripts (bash): /Users/ankurgoyal/projects/radicle/magento-workflow/plugins/mage/scripts
 - Project: acme/store (client: Acme Outdoor (sample))
 - Platform: magento-open-source 2.4.7-p3, PHP 8.3, frontend hyva
 - Infra: search opensearch 2.12, cache redis 7.2, queue rabbitmq 3.13, deploy deployer
@@ -159,7 +160,7 @@ ACME-142: spec -> in_progress
 >> CHECKPOINT: Claude stops and asks the blocking question. The phase stays in_progress:
 | Phase | Status | Updated | Note |
 |---|---|---|---|
-| spec | in_progress | 2026-12-30T14:47:43+0530 |  |
+| spec | in_progress | 2026-12-30T23:24:54+0530 |  |
 | implementation | pending |  |  |
 | testing | pending |  |  |
 | review | pending |  |  |
@@ -183,7 +184,7 @@ SESSION LOST - what a new Claude session sees at start (SessionStart hook reads 
 - Spec: ACME-142: implementation has not been started. Review the spec, then run /mage:implement ACME-142.
 | Phase | Status | Updated | Note |
 |---|---|---|---|
-| spec | in_progress | 2026-12-30T14:47:43+0530 |  |
+| spec | in_progress | 2026-12-30T23:24:54+0530 |  |
 | implementation | pending |  |  |
 | testing | pending |  |  |
 | review | pending |  |  |
@@ -206,7 +207,7 @@ Risk: MEDIUM
   - 7 files changed
 ACME-142: spec -> done
 >> [HUMAN] OKs committing the spec, so the ticket can be resumed on any machine or by another developer
-f248f68 docs(ACME-142): spec
+91afddd docs(ACME-142): spec
 >> CHECKPOINT: Claude says: The spec is ready (specs/ACME-142.md). Review it; if you approve it, run /mage:implement ACME-142.
 >> [DETERMINISTIC] no separate approval script. Claude cannot forge the grant or the spec lock:
 DENY: [mage-guard] Phase grants and spec locks are written only by the workflow (a typed /mage: command; /mage:implement starting).
@@ -221,7 +222,7 @@ PHASE 2 - [HUMAN] types: /mage:implement ACME-142   (running it is the approval 
 OK: ACME-142 is ready for implementation.
 ACME-142: implementation -> in_progress
 >> [DETERMINISTIC] spec locked:
-{"spec_sha256":"61ccca6ef065","locked_by":"dev@acme.test","risk":"medium"}
+{"spec_sha256":"cee085a64350","locked_by":"dev@acme.test","risk":"medium"}
 >> [AI] mage:magento-developer implements plan steps 1-5 (artifacts/code-v1)
 >> [AI] ticks steps 1-5 in the spec's Technical plan (ticking does not count as a spec change)
    steps ticked: 5
@@ -230,7 +231,7 @@ ACME-142: implementation -> in_progress
    app/code/Acme/Loyalty/Model/PointsCalculator.php             OK
    app/code/Acme/Loyalty/etc/adminhtml/system.xml               OK
    app/code/Acme/Loyalty/etc/config.xml                         OK
-{"ts":"2026-12-30T14:47:51+0530","session":"demo","event":"PostToolUse","agent":"mage:magento-developer","tool":"Edit","ticket":"ACME-142","target":"specs/ACME-142.md"}
+{"ts":"2026-12-30T23:25:01+0530","session":"demo","event":"PostToolUse","agent":"mage:magento-developer","tool":"Edit","ticket":"ACME-142","target":"specs/ACME-142.md"}
 >> di_compile: NOT RUN - bin/magento is a stub in the sample skeleton (reported honestly)
 ACME-142: implementation -> done
 >> CHECKPOINT: Claude stops; developer reviews git diff. Next: /mage:test ACME-142
@@ -242,7 +243,7 @@ SPEC CHANGED AFTER IMPLEMENTATION STARTED - the flow stops
 >> [HUMAN] edits an acceptance criterion in specs/ACME-142.md by hand, then types /mage:test ACME-142
 >> [HUMAN] typed /mage:test ACME-142 -> phase grant: {"phase":"testing","ticket":"ACME-142"}
 >> [DETERMINISTIC] phase gate: ticket.sh require testing
-STOP: ACME-142: the spec changed after /mage:implement started (2026-12-30T14:47:47+0530, by dev@acme.test). The flow is stopped. Review the spec change, then run /mage:implement ACME-142 to start again from implementation.
+STOP: ACME-142: the spec changed after /mage:implement started (2026-12-30T23:24:58+0530, by dev@acme.test). The flow is stopped. Review the spec change, then run /mage:implement ACME-142 to start again from implementation.
 (exit 1)
 >> [HUMAN] reverts the edit (the decision stays store scope). A real change would go through /mage:spec, then /mage:implement again.
 
@@ -271,7 +272,7 @@ Refusing testing -> done: acceptance criteria not covered by tests: ac-coverage.
    AC5  invalid multiplier falls back to 1
    AC6  manual: Store-scoped defaults are config.xml/system.xml declarations; no integration-test DB in this project. Checked by QA scenario 6 in the admin.
 >> [DETERMINISTIC] run-gates.sh --tier fast (static gates, unit tests, build; slow gates would be DEFERRED to /mage:verify)
-Quality gates: PASS_WITH_GAPS  (fast tier, commit f248f68, 7 changed file(s), 1s)
+Quality gates: PASS_WITH_GAPS  (fast tier, commit 91afddd, 7 changed file(s), 1s)
   PASS     * php_lint             4 file(s) OK (host PHP 8.3)
   PASS     * xml_wellformed       2 file(s) well-formed
   PASS     * secret_scan          scanned 7 file(s)
@@ -279,10 +280,10 @@ Quality gates: PASS_WITH_GAPS  (fast tier, commit f248f68, 7 changed file(s), 1s
   ERROR      phpcs                tool for `vendor/bin/phpcs` not available (run composer install?) [WAIVED until 2027-01-29 by lead@acme.test: magento/magento-coding-standard not installed yet (MAINT-12)]
   ERROR      phpstan              tool for `vendor/bin/phpstan` not available (run composer install?)
   ERROR      unit                 tool for `vendor/bin/phpunit` not available (run composer install?) [WAIVED until 2027-01-29 by lead@acme.test: phpunit not installed in this environment yet (MAINT-12)]
-  PASS     * custom:smoke-loyalty exit 0 in 0s [reused: inputs unchanged since the run at 2026-12-30T14:47:56+0530]
+  PASS     * custom:smoke-loyalty exit 0 in 0s [reused: inputs unchanged since the run at 2026-12-30T23:25:06+0530]
   (* = required)
 Evidence: .ai-workflow/ACME-142/test-results.md, gates.json, logs/
->> [AI] project add-on step (.claude/mage/phases/test.md): custom smoke gate -> PASS: exit 0 in 0s [reused: inputs unchanged since the run at 2026-12-30T14:47:56+0530]
+>> [AI] project add-on step (.claude/mage/phases/test.md): custom smoke gate -> PASS: exit 0 in 0s [reused: inputs unchanged since the run at 2026-12-30T23:25:06+0530]
 ACME-142: testing -> done
 >> CHECKPOINT: Claude stops and shows the gate table verbatim, plus: add-on steps run: test.md (custom smoke gate result above). Next: /mage:review ACME-142
 
@@ -294,7 +295,7 @@ PHASE 4 - [HUMAN] types: /mage:review ACME-142
 >> [DETERMINISTIC] phase gate: ticket.sh require review
 OK: ACME-142 is ready for review.
 ACME-142: review -> in_progress
-Captured diff against dcd83a641bdc (main): 7 file(s) -> .ai-workflow/ACME-142/diff.patch; 0 not listed in the spec's plan -> unplanned-files.txt
+Captured diff against 2412e614dc1d (main): 7 file(s) -> .ai-workflow/ACME-142/diff.patch; 0 not listed in the spec's plan -> unplanned-files.txt
    unplanned files: 0
 >> [AI] mage:diff-reviewer, mage:magento-code-reviewer and mage:security-reviewer (read-only, in parallel)
 **Verdict: does-not-conform**
@@ -325,7 +326,9 @@ PR preflight for ACME-142: BLOCKED
   BLOCKER: diff-review.md: OPEN HIGH finding DR-2: AC3 has no test: plan's test case 'cap VIP after multiplier' was not written
   WARNING: Gates NOT executed - must be stated in the PR: phpcs (ERROR: tool for `vendor/bin/phpcs` not available (run composer install?) [WAIVED until 2027-01-29 by lead@acme.test: magento/magento-coding-standard not installed yet (MAINT-12)]); phpstan (ERROR: tool for `vendor/bin/phpstan` not available (run composer install?)); unit (ERROR: tool for `vendor/bin/phpunit` not available (run composer install?) [WAIVED until 2027-01-29 by lead@acme.test: phpunit not installed in this environment yet (MAINT-12)])
   info:    Diff risk: medium (7 files changed)
-  info:    ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-12-30T14:47:47+0530); unchanged since
+  info:    ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-12-30T23:24:58+0530); unchanged since
+  info:    Spec: commit specs/ACME-142.md with the change (spec.commit).
+  info:    Git host is unknown: the PR title and description are printed for the developer to paste.
 (exit 1)
 
 
@@ -360,7 +363,7 @@ ACME-142: testing -> in_progress
 FAIL cap applies to VIP after multiplier (expected 200, got 300)
 1 smoke check(s) failed
 >> [DETERMINISTIC] run-gates.sh --tier fast on the fixed code (gates whose inputs did not change are reused)
-Quality gates: PASS_WITH_GAPS  (fast tier, commit f248f68, 7 changed file(s), 1s)
+Quality gates: PASS_WITH_GAPS  (fast tier, commit 91afddd, 7 changed file(s), 0s)
   PASS     * php_lint             4 file(s) OK (host PHP 8.3)
   PASS     * xml_wellformed       2 file(s) well-formed
   PASS     * secret_scan          scanned 7 file(s)
@@ -376,7 +379,7 @@ ACME-142: testing -> done
 >> [DETERMINISTIC] phase gate: ticket.sh require review
 OK: ACME-142 is ready for review.
 ACME-142: review -> in_progress
-Captured diff against dcd83a641bdc (main): 7 file(s) -> .ai-workflow/ACME-142/diff.patch; 0 not listed in the spec's plan -> unplanned-files.txt
+Captured diff against 2412e614dc1d (main): 7 file(s) -> .ai-workflow/ACME-142/diff.patch; 0 not listed in the spec's plan -> unplanned-files.txt
 >> [AI] re-review (pass 2)
 **Verdict: conforms-with-comments**
 **Verdict: approve-with-comments**
@@ -400,7 +403,9 @@ PHASE 6 - [HUMAN] types: /mage:pr ACME-142
 PR preflight for ACME-142: READY
   WARNING: Gates NOT executed - must be stated in the PR: phpcs (ERROR: tool for `vendor/bin/phpcs` not available (run composer install?) [WAIVED until 2027-01-29 by lead@acme.test: magento/magento-coding-standard not installed yet (MAINT-12)]); phpstan (ERROR: tool for `vendor/bin/phpstan` not available (run composer install?)); unit (ERROR: tool for `vendor/bin/phpunit` not available (run composer install?) [WAIVED until 2027-01-29 by lead@acme.test: phpunit not installed in this environment yet (MAINT-12)])
   info:    Diff risk: medium (7 files changed)
-  info:    ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-12-30T14:48:03+0530); unchanged since
+  info:    ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-12-30T23:25:14+0530); unchanged since
+  info:    Spec: commit specs/ACME-142.md with the change (spec.commit).
+  info:    Git host is unknown: the PR title and description are printed for the developer to paste.
 ACME-142: pr -> in_progress
 >> [AI] writes the QA handoff (summary for testing + Gherkin scenarios) and the Pending follow-ups into the spec, sections 5-6
 ### Summary of changes for testing
@@ -410,18 +415,13 @@ ACME-142: pr -> in_progress
 - Existing stores see no change until VIP groups or a maximum are configured.
 
 >> [DETERMINISTIC] the spec lock still holds (sections 5-6 are outside the locked part of the spec):
-  spec: ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-12-30T14:48:03+0530); unchanged since
+  spec: ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-12-30T23:25:14+0530); unchanged since
 >> [AI] proposes commits; [HUMAN] OKs. A --no-verify attempt would be:
 DENY: [mage-guard] Skipping git hooks (--no-verify) is not permitted.
-9cc9032 test(Acme_Loyalty): cover VIP multiplier, cap order and config parsing
-28f0a44 feat(Acme_Loyalty): VIP points multiplier and per-order cap
-f248f68 docs(ACME-142): spec
->> [DETERMINISTIC] preflight after committing (evidence still matches the code):
-PR preflight for ACME-142: READY
 >> [AI] pr.md from the company template; test table spliced VERBATIM from test-results.md
 ## ACME-142: VIP customers earn multiplied loyalty points, with per-order cap
 
-**Ticket:** ACME-142 (manual input)  ·  **Spec:** `specs/ACME-142.md`  ·  **Risk:** medium (computed by classify-risk.sh)  ·  **Spec approved:** dev@acme.test at 2026-12-30T14:48:03+0530 by running /mage:implement (plan risk medium)
+**Ticket:** ACME-142 (manual input)  ·  **Spec:** `specs/ACME-142.md`  ·  **Risk:** medium (computed by classify-risk.sh)  ·  **Spec approved:** dev@acme.test at 2026-12-30T23:25:14+0530 by running /mage:implement (plan risk medium)
 
 ### Business requirement
 Customers in admin-configured VIP customer groups earn loyalty points × a configurable multiplier (2× at launch).
@@ -447,7 +447,7 @@ None (configuration values only).
 ### Test evidence
 | Gate | Required | Status | Seconds | Summary |
 |---|---|---|---|---|
-| php_lint | yes | PASS | 1 | 4 file(s) OK (host PHP 8.3) |
+| php_lint | yes | PASS | 0 | 4 file(s) OK (host PHP 8.3) |
 | xml_wellformed | yes | PASS | 0 | 2 file(s) well-formed |
 | secret_scan | yes | PASS | 0 | scanned 7 file(s) |
 | forbidden_pat
@@ -458,6 +458,13 @@ DENY: [mage-guard] Pull requests are never merged automatically.
 >> No remote in the demo: PR prepared in .ai-workflow/ACME-142/pr.md, not created.
 >> [DETERMINISTIC] ticket.sh re-runs the preflight itself before it records pr -> done (refuses when BLOCKED):
 ACME-142: pr -> done
+spec not committed: specs/ACME-142.md now holds this phase's final state. Include it in this phase's commit (git add specs/ACME-142.md), so nothing is left modified.
+>> [AI] commits AFTER the phase is marked, by path (never git add -A): the commit then holds the spec's final state
+55a7fa8 test(Acme_Loyalty): cover VIP multiplier, cap order and config parsing
+b24bc95 feat(Acme_Loyalty): VIP points multiplier and per-order cap
+91afddd docs(ACME-142): spec
+>> [DETERMINISTIC] working tree after the commits (empty = nothing left behind) and preflight (evidence still matches the code):
+PR preflight for ACME-142: READY
 
 
 ======================================================================
@@ -468,6 +475,9 @@ PHASE 7 - [HUMAN] types: /mage:docs ACME-142
 OK: ACME-142 is ready for docs.
 >> [AI] Module README already updated with the implementation (config table + formula); no ADR needed.
 ACME-142: docs -> done
+spec not committed: specs/ACME-142.md now holds this phase's final state. Include it in this phase's commit (git add specs/ACME-142.md), so nothing is left modified.
+>> [AI] one commit after the phase is marked: the spec in its final state (docs were already committed with the code)
+689ae47 docs(ACME-142): spec final state
 
 
 ======================================================================
@@ -489,7 +499,7 @@ Ticket ACME-142: VIP customers earn more loyalty points
   [x] .ai-workflow/ACME-142/review.md
   [x] .ai-workflow/ACME-142/security-review.md
   [x] .ai-workflow/ACME-142/pr.md
-  spec: ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-12-30T14:48:03+0530); unchanged since
+  spec: ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-12-30T23:25:14+0530); unchanged since
   next: all phases complete
 >> [DETERMINISTIC] where the time went (/mage:status shows this):
 Timing for ACME-142 (active time: gaps over 30 min between logged steps are not counted)
@@ -501,7 +511,7 @@ Timing for ACME-142 (active time: gaps over 30 min between logged steps are not 
   pr               1     0           0
   docs             1     0           0
   last gate run (fast tier):
-    php_lint             PASS      1s
+    php_lint             PASS      0s
     xml_wellformed       PASS      0s
     secret_scan          PASS      0s
     forbidden_patterns   PASS      0s
@@ -512,32 +522,32 @@ Timing for ACME-142 (active time: gaps over 30 min between logged steps are not 
 >> The spec is the source of truth: state table + progress log (specs/ACME-142.md, committed with the branch)
 | Phase | Status | Updated | Note |
 |---|---|---|---|
-| spec | done | 2026-12-30T14:47:46+0530 | risk=medium |
-| implementation | done | 2026-12-30T14:48:04+0530 | fixed CR-1, CR-2 |
-| testing | done | 2026-12-30T14:48:09+0530 | overall=PASS_WITH_GAPS |
-| review | done | 2026-12-30T14:48:11+0530 | DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open |
-| verify | skipped | 2026-12-30T14:48:01+0530 | nothing was deferred to after review |
-| pr | done | 2026-12-30T14:48:17+0530 | prepared, not created (no remote) |
-| docs | done | 2026-12-30T14:48:18+0530 | module README updated |
+| spec | done | 2026-12-30T23:24:56+0530 | risk=medium |
+| implementation | done | 2026-12-30T23:25:16+0530 | fixed CR-1, CR-2 |
+| testing | done | 2026-12-30T23:25:21+0530 | overall=PASS_WITH_GAPS |
+| review | done | 2026-12-30T23:25:24+0530 | DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open |
+| verify | skipped | 2026-12-30T23:25:12+0530 | nothing was deferred to after review |
+| pr | done | 2026-12-30T23:25:29+0530 | prepared, not created (no remote) |
+| docs | done | 2026-12-30T23:25:31+0530 | module README updated |
 
 **Next:** all phases complete
-- 2026-12-30T14:47:43+0530 spec: in_progress
-- 2026-12-30T14:47:46+0530 spec: done - risk=medium
-- 2026-12-30T14:47:48+0530 implementation: in_progress
-- 2026-12-30T14:47:51+0530 implementation: done - 5 files
-- 2026-12-30T14:47:53+0530 testing: in_progress
-- 2026-12-30T14:47:59+0530 testing: done - overall=PASS_WITH_GAPS (phpunit/phpcs waived, phpstan not installed)
-- 2026-12-30T14:48:00+0530 review: in_progress
-- 2026-12-30T14:48:01+0530 review: done - DR: 2 high open; CR: 1 high, 2 medium open
-- 2026-12-30T14:48:03+0530 implementation: in_progress
-- 2026-12-30T14:48:04+0530 implementation: done - fixed CR-1, CR-2
-- 2026-12-30T14:48:06+0530 testing: in_progress
-- 2026-12-30T14:48:09+0530 testing: done - overall=PASS_WITH_GAPS
-- 2026-12-30T14:48:10+0530 review: in_progress
-- 2026-12-30T14:48:11+0530 review: done - DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open
-- 2026-12-30T14:48:13+0530 pr: in_progress
-- 2026-12-30T14:48:17+0530 pr: done - prepared, not created (no remote)
-- 2026-12-30T14:48:18+0530 docs: done - module README updated
+- 2026-12-30T23:24:54+0530 spec: in_progress
+- 2026-12-30T23:24:56+0530 spec: done - risk=medium
+- 2026-12-30T23:24:58+0530 implementation: in_progress
+- 2026-12-30T23:25:02+0530 implementation: done - 5 files
+- 2026-12-30T23:25:04+0530 testing: in_progress
+- 2026-12-30T23:25:10+0530 testing: done - overall=PASS_WITH_GAPS (phpunit/phpcs waived, phpstan not installed)
+- 2026-12-30T23:25:11+0530 review: in_progress
+- 2026-12-30T23:25:12+0530 review: done - DR: 2 high open; CR: 1 high, 2 medium open
+- 2026-12-30T23:25:15+0530 implementation: in_progress
+- 2026-12-30T23:25:16+0530 implementation: done - fixed CR-1, CR-2
+- 2026-12-30T23:25:18+0530 testing: in_progress
+- 2026-12-30T23:25:21+0530 testing: done - overall=PASS_WITH_GAPS
+- 2026-12-30T23:25:22+0530 review: in_progress
+- 2026-12-30T23:25:24+0530 review: done - DR: 0 open blocking; CR: 0 open blocking; SEC: 0 open
+- 2026-12-30T23:25:26+0530 pr: in_progress
+- 2026-12-30T23:25:29+0530 pr: done - prepared, not created (no remote)
+- 2026-12-30T23:25:31+0530 docs: done - module README updated
 
 Local evidence (.ai-workflow/ACME-142, not in git):
    ac-coverage.json
@@ -546,6 +556,7 @@ Local evidence (.ai-workflow/ACME-142, not in git):
    diff.patch
    gate-cache
    gates.json
+   local-only-files.txt
    logs
    pr.md
    preflight.json

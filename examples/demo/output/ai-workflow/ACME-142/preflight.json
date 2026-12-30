@@ -7,7 +7,9 @@
   ],
   "info": [
     "Diff risk: medium (7 files changed)",
-    "ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-12-30T14:48:03+0530); unchanged since"
+    "ACME-142: spec approved by running /mage:implement (dev@acme.test, 2026-12-30T23:25:14+0530); unchanged since",
+    "Spec: commit specs/ACME-142.md with the change (spec.commit).",
+    "Git host is unknown: the PR title and description are printed for the developer to paste."
   ],
   "branch": "feature/ACME-142-vip-loyalty-multiplier",
   "changed_files": [
@@ -18,5 +20,11 @@
     "app/code/Acme/Loyalty/etc/adminhtml/system.xml",
     "app/code/Acme/Loyalty/etc/config.xml",
     "dev/tools/smoke-loyalty.php"
-  ]
+  ],
+  "local_only": [],
+  "pr_tool": {
+    "host": "",
+    "gh": "ok"
+  },
+  "spec_commit": true
 }

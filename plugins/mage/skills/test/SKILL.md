@@ -86,6 +86,9 @@ Read `test-results.md` yourself and show the gate table **verbatim**:
 - Report SKIPPED and ERROR gates as "not executed" with the reason. Never describe them as passing.
 - Report **DEFERRED** gates as "not executed yet: they run in `/mage:verify` after review". A reused result is a real earlier run; say when it ran.
 - Show the "Gates this change triggered" and "Waived" lists from `test-results.md`. A waived gate was NOT executed; say so.
+- If `test-results.md` lists "Local files not part of this change", name them once as information: they were not checked and
+  block nothing. Do not fix, lint, delete or stash them. A file that does belong to the ticket is included by staging it
+  (`git add <file>`) or by adding it to the plan.
 - phpcs/phpstan block only on violations in lines this change added; pre-existing ones appear as "debt". Report the debt count; don't fix unrelated legacy code unless the plan says so.
 - If a failure comes from pre-existing problems outside the change, show the log evidence and let the developer decide. Do not silence it, and never add or extend a waiver yourself: waivers are the tech lead's decision.
 - If the overall result is FAIL because of a production-code defect, describe the defect and recommend `/mage:implement $0 <fix description>`. Don't fix production code in this phase.

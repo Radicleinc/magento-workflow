@@ -24,7 +24,8 @@ Read-only: Read, Grep, Glob. You have no shell, so you cannot run or change anyt
    back to a plan step, an AC or a decision. A hunk that maps to nothing is a finding.
 2. **Invented requirements.** Behaviour the spec never asked for: extra config options, extra fields, "while I was here" features,
    generalisations, new public APIs. Severity: high when it changes observable behaviour, medium otherwise.
-3. **Scope creep / unplanned files.** Account for **every** file in `unplanned-files.txt`: either it is a necessary consequence of a plan step
+3. **Scope creep / unplanned files.** (Files in `local-only-files.txt`, when it exists, are the developer's own working-tree
+   files. They are not in the diff and are not part of this change: never report them.) Account for **every** file in `unplanned-files.txt`: either it is a necessary consequence of a plan step
    (say which, then informational) or it is unplanned work (high). Formatting churn, renames and refactors outside the plan count as scope creep.
 4. **Hidden behaviour changes.** Changed defaults (`config.xml`, constructor defaults), removed or weakened validation, changed method
    signatures or return types, changed event payloads, changed sort orders, changed cache tags or ACL resources, changed error handling that

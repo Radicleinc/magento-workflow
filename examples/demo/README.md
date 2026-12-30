@@ -39,4 +39,4 @@ bash examples/demo/run_demo.sh [/tmp/mage-demo]
 7. In the fix loop, re-opening implementation marks testing and review as `stale`, and preflight shows STALE evidence. The new smoke case fails against the old code, the gates are re-run, the re-review marks the findings `fixed`, and preflight is READY.
 8. `/mage:pr` writes the QA handoff (summary for testing + Gherkin scenarios) and the Pending follow-ups into the spec. The spec
    lock still holds because those sections are outside the locked part of the spec. `pr.md` publishes them.
-8. Two commits are made after the developer's OK. `--no-verify` is denied, `git push` asks for confirmation, and merge is denied. `pr.md` carries the verbatim gate table.
+8. The phase is marked done first, then two commits are made by path after the developer's OK (the last one holds the spec's final state, so the working tree is clean). `--no-verify` is denied, `git push` asks for confirmation, and merge is denied. `pr.md` carries the verbatim gate table.

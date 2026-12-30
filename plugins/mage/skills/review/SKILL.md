@@ -18,6 +18,10 @@ Arguments: `$ARGUMENTS`. Run **this phase only**.
 - `bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh stage review in_progress`
 - `bash ${CLAUDE_PLUGIN_ROOT}/scripts/ticket.sh capture-diff`. The reviewers are read-only and only see the captured files:
   `diff.patch`, `changed-files.txt` and `unplanned-files.txt` (changed files the spec's plan doesn't list).
+  Working-tree files that are not part of this change (a local `app/etc/config.php` edit, generated files, scratch files) are
+  left out of the capture and listed in `local-only-files.txt`. They are not reviewed and are never a finding. Name them once in
+  the checkpoint as information; if one of them does belong to the ticket, the developer stages it (`git add <file>`) or adds it
+  to the plan, and runs `/mage:test $0` and `/mage:review $0` again.
 
 ## 2. Run the three reviewers in parallel
 None of them sees the others' output.

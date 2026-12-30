@@ -3,6 +3,44 @@
 All notable changes to the `mage` plugin. Versioning: SemVer. Channel (marketplace) `radicle-engineering` tracks `release/1.x`.
 Each entry lists **Action required by projects** (empty for most minor releases).
 
+## 1.9.0 — 2026-12-30
+Five points of developer feedback from the pilot, and one fix found while preparing a project config.
+
+- **Only the files of the ticket are checked (`workflow.change_set`, default `ticket`).** Until now every changed and untracked
+  file in the working tree counted as part of the change, so a local `app/etc/config.php` edit, a generated theme file or a scratch
+  script could fail a gate, raise the risk level, appear as an "unplanned file" review finding and make gate evidence stale.
+  A working-tree file now belongs to the change when it is committed on the branch or staged, listed in the spec's plan, written
+  by a workflow session for the ticket (audit log), or inside the same module or theme as one of those. Everything else is listed
+  as "local files not part of this change" in the gate output, `test-results.md`, `gates.json.local_only`, the review capture
+  (`local-only-files.txt`) and the PR preflight. It is not checked, not reviewed and never blocks. To include such a file: stage it
+  (`git add <file>`) or add it to the plan. `capture-diff` no longer marks every untracked file as intent-to-add.
+  `"worktree"` restores the old behaviour. With no plan and no audit record for the ticket, every file still counts.
+- **`/mage:spec` asks blocking questions in the session.** The architect returns each blocking question with answer options; the
+  spec phase asks the developer on the spot, records the answers in section 3 and writes the plan in the same run. A question
+  stays open in the file only when the developer cannot answer it.
+- **Shorter specs for small tickets (`spec.detail`, default `auto`).** A small, low-risk change gets a short spec: requirement,
+  acceptance criteria, affected areas, decisions, and a plan with risk level, approach, files, steps, test plan and out of scope.
+  Medium and high risk keep the full template. `"full"` always uses the full template.
+- **`spec.commit` (default `true`).** `false` keeps the spec on the developer's machine: `/mage:pr` leaves it out of the commits
+  and puts its content into the PR description; `ticket.sh start` adds the spec folder to `.git/info/exclude`.
+- **No modified spec left behind after a commit.** `/mage:pr` and `/mage:docs` now mark the phase first (that writes the state
+  table) and commit afterwards, so the commit holds the spec's final state. `ticket.sh status` and the end of `pr`/`docs` print a
+  line when the spec in the working tree is ahead of the committed one, with the command to commit it.
+- **`/mage:pr` commits by path.** Only the files of the change are added; never `git add -A`. The local-only files are shown under
+  the commit proposal.
+- **GitHub CLI is checked, not assumed.** `check-deps.sh` reports `gh` (installed, logged in) for GitHub remotes and says it is not
+  needed for other hosts. The PR preflight states whether a draft PR can be opened from the machine; without `gh`, `/mage:pr`
+  prints the title, the description file and the compare link. `/mage:onboard` explains the optional tools and asks how ticket text
+  reaches `/mage:spec` (GitHub issues, an approved Jira connector, or paste). The workflow still installs nothing by itself.
+- **Fix: `{tests}` in a command that starts with `cd <dir> &&`.** A selected test inside `<dir>` is passed relative to that
+  directory (`cd tests/e2e && npx playwright test {tests}` gets `checkout.spec.ts`, not `../../tests/e2e/checkout.spec.ts`).
+  Playwright treats its file arguments as patterns matched against the file path, so the `../` form may select nothing. Tests
+  outside `<dir>` keep the `../` form (`cd dev/tests/integration && ... {tests}`).
+
+**Action required by projects:** none. Optional: set `spec.commit`, `spec.detail` or `workflow.change_set` in
+`.claude/magento-workflow.json` if the defaults do not fit. A developer whose hand-made change is no longer checked stages the
+file (`git add <file>`).
+
 ## 1.8.0 — 2026-12-30
 Testing was the slowest part of the workflow: on two real tickets it took 160 and 97 minutes across five `/mage:test` runs each.
 The audit logs showed where the time went: repairing a local environment that was not ready, writing and debugging browser tests for

@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-30T14:48:08+0530",
-  "commit": "f248f68",
+  "generated_at": "2026-12-30T23:25:20+0530",
+  "commit": "91afddd",
   "base": "main",
-  "diff_ref": "dcd83a641bdc67b0639ab84f77c4a1835105fc64",
+  "diff_ref": "2412e614dc1d349ca37add8487fbd451b10b5484",
   "changed_files": [
     "app/code/Acme/Loyalty/etc/adminhtml/system.xml",
     "app/code/Acme/Loyalty/etc/config.xml",
@@ -13,6 +13,7 @@
     "dev/tools/smoke-loyalty.php"
   ],
   "deleted_files": [],
+  "local_only": [],
   "triggered": [
     {
       "gate": "phpcs_magento2",
@@ -57,7 +58,7 @@
   "diff_fingerprint": "24bae8bf284ae5211ca15118c10894ef0adbf280603a08e84687a3661985f297",
   "tier": "fast",
   "deferred": [],
-  "seconds": 1,
+  "seconds": 0,
   "overall": "PASS_WITH_GAPS",
   "results": [
     {
@@ -65,7 +66,7 @@
       "status": "PASS",
       "summary": "4 file(s) OK (host PHP 8.3)",
       "required": true,
-      "seconds": 1
+      "seconds": 0
     },
     {
       "gate": "xml_wellformed",

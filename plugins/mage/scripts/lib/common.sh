@@ -256,9 +256,28 @@ mage_relpath() {
   esac
 }
 
-# changed files vs merge-base(base, HEAD) + untracked, excluding the audit dir and the spec dir
-# (workflow files are not part of the code change: state updates must not make gate evidence stale); sets MAGE_REF
-mage_changed_files() { # proj base audit_dir_name [spec_dir_name]
+# ---------------------------------------------------------------- the change set of a ticket
+# A developer's working tree also holds files that have nothing to do with the ticket (a local app/etc/config.php edit, a
+# generated theme file, a scratch script). They must not fail a gate, raise the risk or count as unplanned work.
+#
+# workflow.change_set = "ticket" (default): a changed or untracked file belongs to the change when it is
+#   - committed on the branch, or staged (git add is the developer's way to include a hand-made change),
+#   - listed in the spec's "Files likely to change",
+#   - written by a workflow session for this ticket (Edit/Write records in the audit log), or
+#   - inside a module or theme (nearest registration.php) that holds one of the files above.
+#   Every other working-tree file is "local only": reported, never checked, never blocking.
+#   Without a plan and without audit records there is nothing to judge by, so every file counts.
+# workflow.change_set = "worktree": every changed and untracked file counts (the behaviour before 1.9).
+# The audit log must be on for "ticket" (it is locked on by company policy); without it the mode is "worktree".
+mage_scope_init() { # eff   - call once per script, before mage_changed_files
+  MAGE_CHANGE_SET="$(mage_get "$1" workflow.change_set)"
+  [ "$MAGE_CHANGE_SET" = "worktree" ] || MAGE_CHANGE_SET=ticket
+  [ "$(mage_get "$1" audit.enabled)" = "false" ] && MAGE_CHANGE_SET=worktree
+  export MAGE_CHANGE_SET
+}
+
+# every changed (vs merge-base) and untracked file, without the audit dir and the spec dir; sets MAGE_REF
+mage_worktree_files() { # proj base audit_dir_name [spec_dir_name]
   local proj="$1" base="$2" adn="$3" sdn="${4:-specs}"
   MAGE_REF="$(git -C "$proj" merge-base "$base" HEAD 2>/dev/null)" || MAGE_REF=""
   [ -z "$MAGE_REF" ] && MAGE_REF="HEAD"
@@ -267,6 +286,60 @@ mage_changed_files() { # proj base audit_dir_name [spec_dir_name]
     git -C "$proj" ls-files --others --exclude-standard 2>/dev/null
   } | grep -v -e "^$adn/" -e "^$sdn/" | sort -u | while IFS= read -r f; do [ -f "$proj/$f" ] && echo "$f"; done
 }
+
+# the files that certainly belong to the ticket (see above), plus "<dir>/" lines for their module roots.
+# Prints nothing when there is no plan and no audit record to judge by.
+mage_scope_seeds() { # proj ref audit_dir_name spec_dir_name
+  local proj="$1" ref="$2" adn="$3" sdn="$4" t spec basis seeds f d
+  t="${MAGE_SCOPE_TICKET:-}"
+  [ -z "$t" ] && [ -f "$proj/$adn/current" ] && t="$(tr -d '[:space:]' <"$proj/$adn/current")"
+  case "$t" in *[!A-Za-z0-9._-]*|"") return 0 ;; esac
+  spec="$proj/$sdn/$t.md"
+  basis="$({
+    [ -f "$spec" ] && mage_jq -R -s -r 'include "mage"; planned_files[]' "$spec" 2>/dev/null
+    [ -f "$proj/$adn/audit.jsonl" ] && jq -R -r --arg t "$t" '(try fromjson catch null)
+      | select(. != null and .ticket == $t and .target != null and (.tool // "" | IN("Edit", "Write", "MultiEdit", "NotebookEdit"))) | .target' \
+      "$proj/$adn/audit.jsonl" 2>/dev/null
+  } | sort -u)"
+  [ -n "$basis" ] || return 0
+  seeds="$({
+    printf '%s\n' "$basis"
+    git -C "$proj" diff --name-only --diff-filter=ACMR "$ref" HEAD 2>/dev/null
+    git -C "$proj" diff --cached --name-only --diff-filter=ACMR 2>/dev/null
+  } | sort -u)"
+  printf '%s\n' "$seeds"
+  printf '%s\n' "$seeds" | while IFS= read -r f; do
+    d="$(dirname "$f")"
+    while [ "$d" != "." ] && [ "$d" != "/" ]; do
+      if [ -f "$proj/$d/registration.php" ]; then echo "$d/"; break; fi
+      d="$(dirname "$d")"
+    done
+  done | sort -u
+}
+
+# mage_split_files <want: 1 = part of the change, 0 = local only> proj base audit_dir_name [spec_dir_name]
+mage_split_files() {
+  local want="$1"; shift
+  local all seeds
+  all="$(mage_worktree_files "$@")"
+  MAGE_REF="$(git -C "$1" merge-base "$2" HEAD 2>/dev/null)" || MAGE_REF=""
+  [ -z "$MAGE_REF" ] && MAGE_REF="HEAD"
+  [ -n "$all" ] || return 0
+  seeds=""
+  [ "${MAGE_CHANGE_SET:-ticket}" = "worktree" ] || seeds="$(mage_scope_seeds "$1" "$MAGE_REF" "$3" "${4:-specs}")"
+  if [ -z "$seeds" ]; then [ "$want" = 1 ] && printf '%s\n' "$all"; return 0; fi
+  awk -v want="$want" '
+    FILENAME == ARGV[1] { if ($0 ~ /\/$/) roots[$0] = 1; else if ($0 != "") seed[$0] = 1; next }
+    $0 == "" { next }
+    { ok = ($0 in seed) ? 1 : 0
+      if (!ok) for (r in roots) if (index($0, r) == 1) { ok = 1; break }
+      if (ok == want) print }' <(printf '%s\n' "$seeds") <(printf '%s\n' "$all")
+}
+
+# the files of this change: what the gates check, the reviewers read and the fingerprint covers; sets MAGE_REF
+mage_changed_files() { mage_split_files 1 "$@"; } # proj base audit_dir_name [spec_dir_name]
+# working-tree files that are not part of this change: listed for the developer, never checked
+mage_local_only_files() { mage_split_files 0 "$@"; }
 
 # files deleted on the branch (renames count as delete + add, so the old path is checked too)
 mage_deleted_files() { # proj base audit_dir_name [spec_dir_name]   (call after mage_changed_files, uses MAGE_REF)
@@ -366,4 +439,18 @@ mage_timeout() {
   elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$s" "$@"
   elif command -v perl >/dev/null 2>&1; then perl -e "$MAGE_TIMEOUT_PERL" "$s" "$@"
   else "$@"; fi
+}
+
+# git host of the "origin" remote: github | gitlab | bitbucket | azure-devops | "" (unknown / no remote)
+mage_git_host() { # proj
+  local u; u="$(git -C "$1" remote get-url origin 2>/dev/null)"
+  case "$u" in
+    *github*) echo github ;; *gitlab*) echo gitlab ;; *bitbucket*) echo bitbucket ;;
+    *dev.azure.com*|*visualstudio.com*) echo azure-devops ;; *) echo "" ;;
+  esac
+}
+# GitHub CLI: ok | logged-out | missing  (no network call: only checks that a token is stored)
+mage_gh_state() {
+  command -v gh >/dev/null 2>&1 || { echo missing; return; }
+  if gh auth token >/dev/null 2>&1; then echo ok; else echo logged-out; fi
 }
